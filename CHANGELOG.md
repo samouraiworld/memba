@@ -20,6 +20,11 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Alerts sign-in moves to Samourai accounts (2026-12-15)
+- Validator and GovDAO alerts (Settings → Notifications, the classic /alerts page) now sign in with a Samourai account instead of Clerk. "Sign in" opens the Samourai sign-in page and comes back; choose GitHub or Google as before. If you used an email address only, choose "Forgot Password?" there to set a password.
+- Your webhooks, alert contacts and daily report hour are unchanged; you only need to sign in once more.
+- The Clerk loader, its CSP hosts (Clerk and its Cloudflare bot check) and `VITE_CLERK_PUBLISHABLE_KEY` are gone. New dependency: keycloak-js 26.2.4, loaded only when someone signs in.
+
 ### Backend SQLite recovery and security updates (2026-12-14)
 
 - Startup quarantines corrupt SQLite files and atomically promotes a replica only after checking its integrity and core tables. An empty first boot requires explicit opt-in and a successful replica lookup. After quarantine, every retry requires a valid replica.
