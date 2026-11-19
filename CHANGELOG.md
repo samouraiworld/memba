@@ -24,6 +24,12 @@ Full changelogs are split by version range for easier navigation:
 - Both dependency trees now use cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The frontend updates DOMPurify to 3.5.1 (CVE-2026-144292, CVE-2026-140391), viem to 2.58.10 with ws 8.23.1 (GHSA-37g9-w4hg-h9qr), and terser to 5.51.4 (GHSA-6jpm-p5cq-9q44).
 - Removed the audit exceptions for the withdrawn picomatch advisory. The NFT studio window test and the Space Invaders Daily publication test now use fixed clocks.
 
+### A node frozen at an old height, and the halt on Validators (2026-11-18)
+- After gnoland-1's v1.8.0 halt, the chain restarted at 13:20 UTC, but `rpc.gno.land` stayed at the halt height (1651500) and kept answering. RPC failover acts only on errors, so Memba kept reading a stopped chain from it. The network health check now reads every RPC node and judges the chain by the most advanced one on it. When the node tried first is more than a minute stale and another node on the same chain is further ahead and fresh, that node becomes the first one tried for every later RPC call. A node on another chain is never used.
+- The Validators app said "The RPC node reports it is in sync" during the halt, because a halted node is not catching up. When no node has a block from the last five minutes, the page now says the chain looks halted, with the age of the newest block.
+- A node whose block time cannot be read, or is more than 30 s past its own clock, neither judges the chain nor becomes the first node tried. A request that was already in flight to the old node when the switch happened no longer undoes the switch when it returns.
+- Not changed: native multisig broadcasts still go to the configured primary node.
+
 ### Backend: gno SDK v1.8.0 (2026-11-18)
 - The backend now builds against the gno `v1.8.0` release (`fc79041f4c`), the version gnoland-1 runs since it resumed from the 2026-11-18 upgrade halt (height 1651500). It replaces the gnolang/gno master commit `855151c394`, an ancestor of v1.8.0 that already wrote the canonical transaction encoding.
 - The `gnokey` binary in the backend image, used for Arcade attestations, moves to the same `v1.8.0` tag.
@@ -33,10 +39,6 @@ Full changelogs are split by version range for easier navigation:
 - Frontend: TanStack Query 5.107.1, three 0.187.0, `@bufbuild/protobuf` 2.17.0, typescript-eslint 8.72.2, vite 7.3.8, globals 17.14.0, fake-indexeddb 6.2.8. Playwright stays at 1.63.
 ### Security gate: picomatch ReDoS acknowledged in build tooling (2026-11-18)
 - GHSA-fc5q-39xc-vjpf (high) affects every `picomatch` release, including 4.0.7, the latest, and has no fix yet, so both audit gates turned red on every PR. picomatch reaches Memba only through build and test tooling (vite, vitest, workbox), which compiles globs from our own config and never sees user input. The advisory is now acknowledged in the dev/build allowlist and in the pnpm workspace allowlist, each with its written justification. The production audit lane is unchanged. Remove both entries once a patched picomatch ships.
-### A node frozen at an old height, and the halt on Validators (2026-11-18)
-- After gnoland-1's v1.8.0 halt, the chain restarted at 13:20 UTC, but `rpc.gno.land` stayed at the halt height (1651500) and kept answering. RPC failover acts only on errors, so Memba kept reading a stopped chain from it. The network health check now reads every RPC node and judges the chain by the most advanced one on it. When the node tried first is more than a minute stale and another node on the same chain is further ahead and fresh, that node becomes the first one tried for every later RPC call. A node on another chain is never used.
-- The Validators app said "The RPC node reports it is in sync" during the halt, because a halted node is not catching up. When no node has a block from the last five minutes, the page now says the chain looks halted, with the age of the newest block.
-- Not changed: native multisig broadcasts still go to the configured primary node.
 
 ### Arcade attester: RPC failover (2026-11-17)
 - The day-close attester, which writes Arcade scores on-chain, used one RPC node only. It now falls back to the backend's failover list when that node cannot be reached or refuses to run code (`rpc.allow_code_execution`, gnolang/gno#6413). A broadcast fails over only on failures seen before the transaction could have been submitted; a timeout stays on the same node. That refusal also blocks gnokey's transaction simulation, so before this change it would have stopped every attestation. A fallback is used only once its own `/status` reports the backend's chain and that it is not catching up. A refusal from the realm itself never fails over.
