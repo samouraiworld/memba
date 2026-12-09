@@ -135,7 +135,7 @@ jobs:
           for FLAG in VITE_ENABLE_TREASURY_SPEND VITE_ENABLE_AGENT_CREDITS; do
             VALUE=$(grep "^${FLAG}=" .env.example | cut -d= -f2 || true)
             if [ "$VALUE" = "true" ]; then
-              echo "::error::SAFETY GATE FAILED — ${FLAG}=true in .env.example. This flag gates a feature with incomplete on-chain enforcement. See MEMBA_AAA_IMPLEMENTATION_PLAN.md."
+              echo "::error::SAFETY GATE FAILED — ${FLAG}=true in .env.example. This flag gates a feature with incomplete on-chain enforcement. See frontend/src/lib/safeFlags.ts and STATUS.md."
               FAIL=1
             fi
           done

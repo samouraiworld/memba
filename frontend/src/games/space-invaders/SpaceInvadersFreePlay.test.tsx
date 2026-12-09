@@ -14,7 +14,7 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", (id: number) => callbacks.delete(id));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
 });
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it("prepares A's session once from the finished Free run, keeps it through Menu and disposes it on restart", async () => {
   const verify = vi.fn(), dispose = vi.fn();
   const snapshot = vi.fn((input: SpaceInvadersFreePlayInput) => ({ input }));
@@ -56,6 +56,8 @@ it("keeps a result exportable when shared snapshot persistence fails", async () 
   expect(prepare).toHaveBeenCalledTimes(1);
 });
 it("does not route a Daily result into the Free publisher", () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-09-01T12:00:00Z"));
   const prepare = vi.fn();
   render(<SpaceInvaders publication={{ prepare }} />);
   fireEvent.click(screen.getByRole("button", { name: /daily run/i })); drive(0, 450);
