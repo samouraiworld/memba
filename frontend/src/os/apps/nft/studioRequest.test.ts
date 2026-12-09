@@ -128,14 +128,20 @@ describe("scheduling a stage", () => {
 
     it("shows the window in the creator's own time beside UTC", () => {
         const zone = process.env.TZ
-        process.env.TZ = "America/New_York"
         try {
+            process.env.TZ = "America/New_York"
+            vi.useFakeTimers({ toFake: ["Date"] })
+            vi.setSystemTime(new Date("2026-12-01T12:00:00Z"))
             const start = 1_796_147_100n // 2026-12-01 17:45 UTC
-            const request = addStageRequest(draft({ terms: terms({ start, end: start + DAY }) }))
+            const request = addStageRequest(draft({ terms: terms({ start, end: start + DAY }), existing: [] }))
             expect(request.lines(undefined)).toEqual(expect.arrayContaining([
                 ["Window", "2026-12-01 17:45 UTC to 2026-12-02 17:45 UTC"], ["Your time", "2026-12-01 12:45 to 2026-12-02 12:45"],
             ]))
-        } finally { process.env.TZ = zone }
+        } finally {
+            vi.useRealTimers()
+            if (zone === undefined) delete process.env.TZ
+            else process.env.TZ = zone
+        }
     })
 
     it.each([

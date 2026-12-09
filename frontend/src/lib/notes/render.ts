@@ -15,6 +15,7 @@ export function sanitizeNotesHtml(html: string, scopeId: string): string {
         ALLOWED_ATTR: ["href", "id", "type", "checked", "disabled", "aria-describedby", "aria-label"],
         ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
     })
+    if (fragment === null) throw new Error("This preview could not be displayed.")
     const prefix = `note-${scopeId}-`
     const ids = new Map<string, string>()
     let count = 0
