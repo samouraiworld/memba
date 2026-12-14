@@ -44,12 +44,12 @@ const ERROR_PATTERNS: ErrorPattern[] = [
     },
     // ── Governance account freeze (gnolang/gno#6520, v1.9.0) ───
     {
-        match: /session key\s+\S+\s+is frozen/i,
+        match: /\bsession key\s+g1[0-9a-z]{38}\s+is frozen\b/i,
         message: "This session key has been frozen by network governance and cannot sign transactions.",
         hint: "Revoke this session key and check gno.land governance notices.",
     },
     {
-        match: /account\s+\S+\s+is frozen/i,
+        match: /\baccount\s+g1[0-9a-z]{38}\s+is frozen\b/i,
         message: "This account has been frozen by network governance and cannot sign transactions.",
         hint: "Check gno.land GovDAO proposals (auth:p:frozen_addrs) for details.",
     },

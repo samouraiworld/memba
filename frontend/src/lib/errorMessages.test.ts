@@ -248,8 +248,15 @@ describe("friendlyError", () => {
     })
 
     it("translates frozen session key error from auth:p:frozen_addrs", () => {
-        const msg = friendlyError("session key g1234567890abcdefghij1234567890abcdefghi is frozen")
+        const msg = friendlyError("session key g1us8428u2a5satrlxzagqqa5m6vmuze025anjlj is frozen")
         expect(msg).toContain("session key has been frozen")
+    })
+
+    it("does not misclassify non-address frozen phrases as governance account freeze", () => {
+        const msg = friendlyError("account balance is frozen")
+        expect(msg).not.toContain("frozen by network governance")
+        expect(msg).not.toContain("auth:p:frozen_addrs")
+        expect(msg).toBe("account balance is frozen")
     })
 
     // ── Backend HTTP errors (v2.25.1) ────────────────────
