@@ -7,7 +7,7 @@ require (
 	connectrpc.com/cors v0.1.0
 	github.com/cosmos/cosmos-sdk v0.55.0
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
-	github.com/gnolang/gno v1.8.0
+	github.com/gnolang/gno v1.9.0
 	github.com/google/uuid v1.6.0
 	github.com/pkg/errors v0.9.1
 	github.com/prometheus/client_golang v1.25.0
@@ -61,7 +61,6 @@ require (
 	github.com/dgraph-io/badger/v4 v4.6.0 // indirect
 	github.com/dgraph-io/ristretto/v2 v2.4.0 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
-	github.com/emicklei/dot v1.11.0 // indirect
 	github.com/erigontech/mdbx-go v0.40.1 // indirect
 	github.com/getsentry/sentry-go v0.46.2 // indirect
 	github.com/go-kit/kit v0.13.0 // indirect

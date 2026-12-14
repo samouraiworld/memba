@@ -443,10 +443,10 @@ func renderAgent(id string) string {
 	}
 
 	sb.WriteString("\\n## Capabilities\\n\\n")
-	for _, cap := range strings.Split(a.Capabilities, ",") {
-		cap = strings.TrimSpace(cap)
-		if len(cap) > 0 {
-			sb.WriteString("- " + cap + "\\n")
+	for _, capability := range strings.Split(a.Capabilities, ",") {
+		capability = strings.TrimSpace(capability)
+		if len(capability) > 0 {
+			sb.WriteString("- " + capability + "\\n")
 		}
 	}
 
