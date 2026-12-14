@@ -174,6 +174,67 @@ describe("checkNetworkHealth — a node left behind", () => {
         expect(rpc.prefer).not.toHaveBeenCalled()
     })
 
+    it.each([false, true])("uses a healthy peer one block behind a node whose HTTP Date is 10 minutes fast (reverse=%s)", async (reverse) => {
+        if (reverse) rpc.urls.reverse()
+        const freshBlock = "2026-11-18T13:39:54.000Z"
+        nodes({
+            // H+1 reads as 603s old; H reads as 6s old.
+            [PRIMARY]: { ...LIVE, height: LIVE.height + 1, serverDate: "2026-11-18T13:50:00.000Z" },
+            [FALLBACK]: { blockTime: freshBlock, height: LIVE.height },
+        })
+        const result = await checkNetworkHealth(PRIMARY)
+        expect(result.health).toBe("healthy")
+        expect(result.blockAge).toBe(6)
+        expect(result.latestBlockTime).toEqual(new Date(freshBlock))
+        expect(rpc.prefer).not.toHaveBeenCalled()
+    })
+
+    it("uses the highest non-halted block even when a lower block is younger", async () => {
+        const third = "https://third.test"
+        rpc.urls.push(third)
+        nodes({
+            [PRIMARY]: { ...HALT, height: LIVE.height + 2 },
+            [FALLBACK]: { blockTime: "2026-11-18T13:39:30.000Z", height: LIVE.height + 1 },
+            [third]: LIVE,
+        })
+        const result = await checkNetworkHealth(PRIMARY)
+        expect(result.health).toBe("slow")
+        expect(result.blockAge).toBe(30)
+        expect(rpc.prefer).not.toHaveBeenCalled()
+    })
+
+    it.each([false, true])("uses the highest block, then younger age, when all nodes are halted (reverse=%s)", async (reverse) => {
+        const third = "https://third.test"
+        rpc.urls.push(third)
+        if (reverse) rpc.urls.reverse()
+        nodes({
+            [PRIMARY]: HALT,
+            [FALLBACK]: { blockTime: "2026-11-18T13:20:00.000Z", height: HALT.height },
+            [third]: { blockTime: "2026-11-18T13:30:00.000Z", height: HALT.height - 1 },
+        })
+        const result = await checkNetworkHealth(PRIMARY)
+        expect(result.health).toBe("halted")
+        expect(result.blockAge).toBe(1200)
+        expect(result.latestBlockTime).toEqual(new Date("2026-11-18T13:20:00.000Z"))
+        expect(rpc.prefer).not.toHaveBeenCalled()
+    })
+
+    it("keeps the all-future fallback when every node agrees the local clock is behind", async () => {
+        const clock = vi.spyOn(Date, "now").mockReturnValue(new Date("2026-11-18T13:30:00.000Z").getTime())
+        nodes({
+            [PRIMARY]: { ...LIVE, serverDate: null },
+            [FALLBACK]: { ...LIVE, height: LIVE.height + 1, serverDate: null },
+        })
+        try {
+            const result = await checkNetworkHealth(PRIMARY)
+            expect(result.health).toBe("healthy")
+            expect(result.blockAge).toBe(0)
+            expect(rpc.prefer).not.toHaveBeenCalled()
+        } finally {
+            clock.mockRestore()
+        }
+    })
+
     it("reports a halt when every node is stuck, and moves no node", async () => {
         nodes({ [PRIMARY]: HALT, [FALLBACK]: { ...HALT, blockTime: "2026-11-18T13:16:54.000Z" } })
         const result = await checkNetworkHealth(PRIMARY)

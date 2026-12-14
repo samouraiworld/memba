@@ -88,10 +88,10 @@ async function readNode(url: string): Promise<NodeReading | null> {
  * Check the health of a network by querying the /status endpoint of every RPC
  * node (primary + fallbacks).
  *
- * The chain is as live as the most advanced node on it: a node left behind
- * (still answering, but frozen at an old height) must not make a running chain
- * look halted, nor hide a halt. When the node tried first is that stale one,
- * the most advanced node becomes the first one tried for every later RPC call.
+ * Prefer the most advanced non-halted node: a node left behind or with a fast
+ * HTTP clock must not make a running chain look halted. If every candidate is
+ * halted, the most advanced one determines the halt reading. A fresh node
+ * ahead of the stale node tried first becomes the first tried for later calls.
  *
  * @param rpcUrl - RPC endpoint URL
  * @returns Network health status
@@ -115,10 +115,14 @@ export async function checkNetworkHealth(rpcUrl: string): Promise<NetworkStatusR
     // Every node reading ahead means our clock is off (no Date header): use them all.
     const believable = onChain.filter((r) => !r.ahead)
     const candidates = believable.length > 0 ? believable : onChain.length > 0 ? onChain : answered
-    // The highest block. On a tie, use the younger reading: differing HTTP
-    // clocks must not let one node announce a halt for a block another sees
-    // as fresh. A tie still cannot trigger endpoint promotion below.
-    const best = candidates.reduce((a, b) => (
+    // A fast HTTP clock must not announce a halt while a peer sees a live
+    // chain, even if the fast-clock node is a block ahead. If all candidates
+    // are halted, keep them all so coordinated upgrade halts still surface.
+    const nonHalted = candidates.filter((r) => r.health !== "halted")
+    const pool = nonHalted.length > 0 ? nonHalted : candidates
+    // Within that pool, use the highest block, then the younger age on a tie.
+    // A tie or a lower height still cannot trigger endpoint promotion below.
+    const best = pool.reduce((a, b) => (
         b.height > a.height || (b.height === a.height && b.blockAge < a.blockAge) ? b : a
     ))
 
