@@ -81,6 +81,9 @@ function canTriggerASI(tok: Token | undefined): boolean {
     return tok.text === ")" || tok.text === "]" || tok.text === "}" || tok.text === "++" || tok.text === "--"
 }
 
+const UNICODE_IDENT_START_RE = /^[\p{L}_]/u
+const UNICODE_IDENT_RE = /[\p{L}_][\p{L}\p{Nd}_]*/uy
+
 function tokenizeGno(src: string): Token[] {
     const tokens: Token[] = []
     let i = 0
@@ -150,11 +153,14 @@ function tokenizeGno(src: string): Token[] {
             tokens.push({ kind: "lit", text: quote + quote, line: startLine })
             continue
         }
-        if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_") {
-            const start = i
-            while (i < src.length && /[A-Za-z0-9_]/.test(src[i])) i++
-            tokens.push({ kind: "ident", text: src.slice(start, i), line })
-            continue
+        if (UNICODE_IDENT_START_RE.test(src.slice(i, i + 2))) {
+            UNICODE_IDENT_RE.lastIndex = i
+            const m = UNICODE_IDENT_RE.exec(src)
+            if (m) {
+                tokens.push({ kind: "ident", text: m[0], line })
+                i += m[0].length
+                continue
+            }
         }
         if (c >= "0" && c <= "9") {
             while (i < src.length && /[0-9A-Za-z_.]/.test(src[i])) i++
@@ -314,11 +320,11 @@ const SAMPLE_ADDR_1 = "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"
 const SAMPLE_ADDR_2 = "g1us8428u2a5satrlxzagqqa5m6vmuze025anjlj"
 
 describe("gno v1.9.0 (#6208) generated Gno package-scope builtin/cur guard", () => {
-    it("catches grouped, single-line, and semicolon-separated package-level decls of cur or builtins", () => {
+    it("catches grouped, single-line, Unicode, and semicolon-separated package-level decls of cur or builtins", () => {
         const badGno = `package bad
 var (
     ok = helper(); cur = 1
-    a, len = 1, 2
+    π, len = 0, 2
 )
 const (
     min = 0
