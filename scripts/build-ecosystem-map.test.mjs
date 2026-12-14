@@ -85,8 +85,10 @@ test("DOMPurify and strict escaping neutralize XSS payloads in external reposito
     assert.equal(html.includes("<script>evil()</script>"), false)
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"))
     assert.ok(html.includes("Safe text"))
-    // Exactly one static interaction script element (case-insensitive, no injected scripts)
-    assert.equal((html.match(/<script\b/gi) || []).length, 1)
+    // Exactly one external same-origin script tag (CSP script-src 'self' safe, zero inline scripts)
+    const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || []
+    assert.equal(scripts.length, 1)
+    assert.equal(scripts[0], '<script src="./ecosystem-map.js" defer></script>')
 })
 
 test("generated standalone maps have zero third-party network requests and are deterministic", () => {
@@ -94,16 +96,22 @@ test("generated standalone maps have zero third-party network requests and are d
     try {
         const docsA = path.join(tmp, "docs-a")
         const mapsA = path.join(tmp, "maps-a")
+        const osA = path.join(tmp, "os-a")
         const docsB = path.join(tmp, "docs-b")
         const mapsB = path.join(tmp, "maps-b")
+        const osB = path.join(tmp, "os-b")
 
-        buildEcosystemMaps(SNAPSHOT_PATH, docsA, mapsA)
-        buildEcosystemMaps(SNAPSHOT_PATH, docsB, mapsB)
+        buildEcosystemMaps(SNAPSHOT_PATH, docsA, mapsA, osA)
+        buildEcosystemMaps(SNAPSHOT_PATH, docsB, mapsB, osB)
 
+        for (const file of ["gno-ecosystem.html", "memba-platform.html", "ecosystem-map.css", "ecosystem-map.js"]) {
+            const textA = fs.readFileSync(path.join(mapsA, file), "utf8")
+            const textB = fs.readFileSync(path.join(mapsB, file), "utf8")
+            assert.equal(textA, textB, `${file} must be byte-deterministic`)
+            assert.equal(textA.includes("memba-os"), false, `${file} must not leak memba-os`)
+        }
         for (const file of ["gno-ecosystem.html", "memba-platform.html"]) {
             const htmlA = fs.readFileSync(path.join(mapsA, file), "utf8")
-            const htmlB = fs.readFileSync(path.join(mapsB, file), "utf8")
-            assert.equal(htmlA, htmlB, `${file} must be byte-deterministic`)
             assert.ok(htmlA.includes('<meta name="referrer" content="no-referrer" />'))
             assert.equal(/<(script|link|img|iframe)\b[^>]+(src|href)\s*=\s*["']https?:/i.test(htmlA), false)
             assert.equal(/\bfetch\s*\(/i.test(htmlA), false)

@@ -1,0 +1,390 @@
+{
+  "schema": "archify/architecture@3.3.5",
+  "meta": {
+    "title": "Memba OS — Architecture Internals",
+    "subtitle": "Frontend Desktop OS, Go/ConnectRPC Backend, and 30 Mainnet Realms",
+    "generator": {
+      "name": "archify",
+      "repository": "https://github.com/tt-a1i/archify",
+      "version": "3.3.5",
+      "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
+      "license": "Apache-2.0"
+    },
+    "generatedAt": "2026-12-14T19:20:00Z",
+    "sources": {
+      "gno": {
+        "repository": "gnolang/gno",
+        "url": "https://github.com/gnolang/gno",
+        "masterCommit": "9f71d6e745",
+        "releaseCandidate": "v1.9.0-rc.2",
+        "releaseCommit": "fc88fda087",
+        "chainId": "gnoland-1"
+      },
+      "gnoloveRegistry": {
+        "repository": "samouraiworld/gnolove",
+        "commit": "566da75",
+        "file": "server/config/repositories.yaml",
+        "publicOnly": true,
+        "count": 60
+      },
+      "membaRealms": {
+        "repository": "samouraiworld/memba",
+        "commit": "ee0fd47c7389ccb0b811cebe48eae6e3abe71398",
+        "file": "realm-versions.json",
+        "lastVerified": "2026-09-23"
+      }
+    },
+    "lenses": [
+      {
+        "id": "all",
+        "label": "All Surfaces"
+      },
+      {
+        "id": "frontend",
+        "label": "Memba OS UI"
+      },
+      {
+        "id": "backend",
+        "label": "Backend & Auth"
+      },
+      {
+        "id": "realms",
+        "label": "Mainnet Realms"
+      }
+    ]
+  },
+  "nodes": [
+    {
+      "id": "memba-frontend",
+      "label": "Memba OS Frontend",
+      "kind": "service",
+      "layer": "frontend",
+      "summary": "React 19 + Vite Desktop Shell (Validators, DAOs, Multisig, App Store, Feed, Arcade, Ecosystem Map).",
+      "source": "https://github.com/samouraiworld/memba/tree/main/frontend"
+    },
+    {
+      "id": "memba-backend",
+      "label": "Memba Backend (Go)",
+      "kind": "service",
+      "layer": "backend",
+      "summary": "ConnectRPC Go service, SQLite + Litestream, Arcade verifier & attester, native multisig codec.",
+      "source": "https://github.com/samouraiworld/memba/tree/main/backend"
+    },
+    {
+      "id": "memba-auth",
+      "label": "Keycloak / Adena Auth",
+      "kind": "service",
+      "layer": "backend",
+      "summary": "Adena SignMultisigTransaction OS sessions + Samourai Keycloak (auth.kodera.io) for alerts.",
+      "source": "https://github.com/samouraiworld/memba/tree/main/backend/internal/auth"
+    },
+    {
+      "id": "realm:avl",
+      "label": "avl",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/avl",
+      "height": 265293,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_market_config",
+      "label": "memba_market_config",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_market_config",
+      "height": 265708,
+      "status": "verified"
+    },
+    {
+      "id": "realm:gnobuilders_badges_v2",
+      "label": "gnobuilders_badges_v2",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/gnobuilders_badges_v2",
+      "height": 265712,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_appstore_v3",
+      "label": "memba_appstore_v3",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_appstore_v3",
+      "height": 265716,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_arcade_leaderboard_v1",
+      "label": "memba_arcade_leaderboard_v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_arcade_leaderboard_v1",
+      "height": 265720,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_dao_channels_v2",
+      "label": "memba_dao_channels_v2",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_dao_channels_v2",
+      "height": 265724,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_feed_v1",
+      "label": "memba_feed_v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_feed_v1",
+      "height": 265728,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_feedback_v2",
+      "label": "memba_feedback_v2",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_feedback_v2",
+      "height": 265732,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_quest_attestation_v1",
+      "label": "memba_quest_attestation_v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_quest_attestation_v1",
+      "height": 265736,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_reviews_v2",
+      "label": "memba_reviews_v2",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_reviews_v2",
+      "height": 265740,
+      "status": "verified"
+    },
+    {
+      "id": "realm:escrow_v3",
+      "label": "escrow_v3",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/escrow_v3",
+      "height": 265888,
+      "status": "verified"
+    },
+    {
+      "id": "realm:escrow_v4",
+      "label": "escrow_v4",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/escrow_v4",
+      "height": 299934,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/merkle/v1",
+      "label": "launchpad/merkle/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/merkle/v1",
+      "height": 652345,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/meta/v1",
+      "label": "launchpad/meta/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/meta/v1",
+      "height": 652350,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/safemath/v1",
+      "label": "launchpad/safemath/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/safemath/v1",
+      "height": 652354,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/currency/v1",
+      "label": "launchpad/currency/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/currency/v1",
+      "height": 652357,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/fairmath/v1",
+      "label": "launchpad/fairmath/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/fairmath/v1",
+      "height": 652366,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/vesting/v1",
+      "label": "launchpad/vesting/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/launchpad/vesting/v1",
+      "height": 652371,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/config/v1",
+      "label": "launchpad/config/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/config/v1",
+      "height": 652375,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/nft/v1",
+      "label": "launchpad/nft/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/nft/v1",
+      "height": 652387,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/tokens/v1",
+      "label": "launchpad/tokens/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/tokens/v1",
+      "height": 652401,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/curation/v1",
+      "label": "launchpad/curation/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/curation/v1",
+      "height": 652415,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/drops/v1",
+      "label": "launchpad/drops/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/drops/v1",
+      "height": 652429,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/market/v1",
+      "label": "launchpad/market/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/market/v1",
+      "height": 652444,
+      "status": "verified"
+    },
+    {
+      "id": "realm:launchpad/sales/v1",
+      "label": "launchpad/sales/v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/launchpad/sales/v1",
+      "height": 652459,
+      "status": "verified"
+    },
+    {
+      "id": "realm:daoauth",
+      "label": "daoauth",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/p/samcrew/daoauth",
+      "height": 652684,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_gov",
+      "label": "memba_gov",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_gov",
+      "height": 652689,
+      "status": "verified"
+    },
+    {
+      "id": "realm:memba_bridge_v1",
+      "label": "memba_bridge_v1",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/memba_bridge_v1",
+      "height": 652693,
+      "status": "verified"
+    },
+    {
+      "id": "realm:connect4",
+      "label": "connect4",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/connect4",
+      "height": 658483,
+      "status": "verified"
+    },
+    {
+      "id": "realm:validator_scores",
+      "label": "validator_scores",
+      "kind": "realm",
+      "layer": "realms",
+      "path": "gno.land/r/samcrew/validator_scores",
+      "height": 1262913,
+      "status": "verified"
+    }
+  ],
+  "edges": [
+    {
+      "from": "memba-frontend",
+      "to": "memba-backend",
+      "label": "ConnectRPC + signed tokens",
+      "layer": "backend"
+    },
+    {
+      "from": "memba-frontend",
+      "to": "memba-auth",
+      "label": "Adena wallet & OIDC PKCE",
+      "layer": "backend"
+    },
+    {
+      "from": "memba-frontend",
+      "to": "realm:memba_gov",
+      "label": "DAO governance reads/tx",
+      "layer": "realms"
+    },
+    {
+      "from": "memba-frontend",
+      "to": "realm:validator_scores",
+      "label": "Validator selection scores",
+      "layer": "realms"
+    },
+    {
+      "from": "memba-frontend",
+      "to": "realm:memba_appstore_v3",
+      "label": "Unified App Store catalogue",
+      "layer": "realms"
+    },
+    {
+      "from": "memba-backend",
+      "to": "realm:memba_arcade_leaderboard_v1",
+      "label": "BARRICADE day-close attestations",
+      "layer": "realms"
+    }
+  ]
+}

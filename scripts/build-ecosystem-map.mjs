@@ -24,6 +24,7 @@ const REPO_ROOT = path.resolve(__dirname, "..")
 const DEFAULT_SNAPSHOT = path.join(REPO_ROOT, "docs", "ecosystem", "sources.snapshot.json")
 const OUT_DOCS_DIR = path.join(REPO_ROOT, "docs", "ecosystem")
 const OUT_MAPS_DIR = path.join(REPO_ROOT, "frontend", "public", "maps")
+const OUT_OS_DATA_DIR = path.join(REPO_ROOT, "frontend", "src", "os", "apps", "ecosystem", "data")
 
 const frontendRequire = createRequire(path.join(REPO_ROOT, "frontend", "package.json"))
 const { JSDOM } = frontendRequire("jsdom")
@@ -280,7 +281,286 @@ export function buildArchitectureModels(validated) {
     return { gnoEcosystemModel, membaOsModel }
 }
 
-export function renderStandaloneMapHtml(model, purifier = makePurifier()) {
+const LAYER_LABELS = {
+    "gno-core": "gnolang/gno Core Protocol",
+    validators: "Validators & Operations",
+    "wallets-sdk": "Wallets & Developer SDKs",
+    "apps-memba": "Ecosystem Apps & Memba",
+    frontend: "Memba Desktop Shell",
+    backend: "Backend & Identity Services",
+    realms: "Deployed Mainnet Realms",
+}
+
+export function renderStandaloneCss() {
+    return `/* Aqua Glass standalone ecosystem map (zero third-party requests) */
+:root {
+  --bg: #eef2fa;
+  --bg-grad: radial-gradient(circle at 18% 12%, rgba(59, 91, 219, 0.14), transparent 46%),
+             radial-gradient(circle at 84% 18%, rgba(11, 104, 78, 0.12), transparent 44%),
+             linear-gradient(180deg, #f5f7fc 0%, #e9eef8 100%);
+  --ink: #1b1f2a;
+  --mut: #5b6274;
+  --glass: rgba(255, 255, 255, 0.8);
+  --opaque: #ffffff;
+  --card: rgba(255, 255, 255, 0.68);
+  --line: rgba(20, 30, 60, 0.1);
+  --acc: #3b5bdb;
+  --acc-ink: #3b5bdb;
+  --chip: rgba(59, 91, 219, 0.11);
+  --ok: #0b684e;
+  --ok-bg: #e1f5ec;
+  --warn: #a34a07;
+  --warn-bg: #fef0dc;
+  --sdk: #0e7490;
+  --sdk-bg: #e0f2fe;
+  --shadow: 0 12px 32px rgba(15, 25, 70, 0.1);
+  --font: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+:root[data-theme="dark"] {
+  --bg: #10141e;
+  --bg-grad: radial-gradient(circle at 18% 12%, rgba(91, 124, 250, 0.2), transparent 46%),
+             radial-gradient(circle at 84% 18%, rgba(94, 211, 164, 0.14), transparent 44%),
+             linear-gradient(180deg, #131826 0%, #0d111a 100%);
+  --ink: #e9ecf3;
+  --mut: #9aa2b5;
+  --glass: rgba(24, 29, 42, 0.8);
+  --opaque: #171c28;
+  --card: rgba(255, 255, 255, 0.045);
+  --line: rgba(255, 255, 255, 0.09);
+  --acc: #5b7cfa;
+  --acc-ink: #91a7ff;
+  --chip: rgba(129, 153, 248, 0.17);
+  --ok: #5ed3a4;
+  --ok-bg: rgba(94, 211, 164, 0.14);
+  --warn: #f6b25e;
+  --warn-bg: rgba(246, 178, 94, 0.15);
+  --sdk: #38bdf8;
+  --sdk-bg: rgba(56, 189, 248, 0.14);
+  --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; font: 13.5px/1.5 var(--font); color: var(--ink); background: var(--bg-grad); background-attachment: fixed; }
+.shell { max-width: 1360px; margin: 0 auto; padding: 20px 22px 40px; display: grid; gap: 16px; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 16px 20px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow); backdrop-filter: blur(24px) saturate(1.4); -webkit-backdrop-filter: blur(24px) saturate(1.4); }
+.title-group h1 { margin: 0; font-size: 19px; letter-spacing: -0.02em; font-weight: 800; }
+.title-group .sub { margin: 3px 0 0; color: var(--mut); font-size: 12.5px; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nav-pill, .theme-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--opaque); color: var(--ink); text-decoration: none; font: 600 12px/1 var(--font); cursor: pointer; }
+.nav-pill:hover, .theme-btn:hover { border-color: var(--acc); color: var(--acc-ink); }
+.nav-pill.current { background: var(--acc); color: #fff; border-color: var(--acc); }
+.meta-pill { font: 600 11px/1 var(--mono); padding: 6px 10px; border-radius: 999px; background: var(--chip); color: var(--acc-ink); }
+.controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 14px; background: var(--glass); border: 1px solid var(--line); }
+.lens-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+.lens-btn { border: 1px solid var(--line); background: var(--opaque); color: var(--mut); border-radius: 999px; padding: 6px 12px; font: 600 12px/1 var(--font); cursor: pointer; }
+.lens-btn:hover { border-color: var(--acc); color: var(--ink); }
+.lens-btn.active { background: var(--acc); color: #fff; border-color: var(--acc); }
+.search-input { min-width: 240px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--opaque); color: var(--ink); font: 500 12.5px/1.2 var(--font); }
+.search-input:focus { outline: 2px solid var(--acc); outline-offset: 1px; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .workspace { grid-template-columns: 1fr; } }
+.canvas { display: grid; gap: 14px; }
+.layer-band { padding: 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.layer-band[data-layer-band="gno-core"] { border-top: 3px solid var(--ok); }
+.layer-band[data-layer-band="validators"] { border-top: 3px solid var(--warn); }
+.layer-band[data-layer-band="wallets-sdk"] { border-top: 3px solid var(--sdk); }
+.layer-band[data-layer-band="apps-memba"], .layer-band[data-layer-band="frontend"] { border-top: 3px solid var(--acc); }
+.layer-band[data-layer-band="realms"] { border-top: 3px solid var(--ok); }
+.layer-band h2, .edges-band h2, .inspector h2 { margin: 0 0 12px; font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--mut); display: flex; align-items: center; justify-content: space-between; }
+.count { font-family: var(--mono); font-weight: 700; color: var(--acc-ink); }
+.node-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 10px; }
+.node-card { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: var(--opaque); border: 1px solid var(--line); cursor: pointer; transition: transform 0.14s ease, border-color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease; }
+.node-card:hover { transform: translateY(-1px); border-color: var(--acc); box-shadow: 0 6px 18px rgba(59, 91, 219, 0.12); }
+.node-card.featured { border-color: var(--acc); background: linear-gradient(180deg, var(--opaque), var(--chip)); }
+.node-card.core-hub { border-left: 3px solid var(--ok); }
+.node-card.focused { outline: 2px solid var(--acc); outline-offset: 1px; box-shadow: 0 8px 22px rgba(59, 91, 219, 0.22); }
+.node-card.dimmed { opacity: 0.34; }
+.node-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.node-title { font-weight: 750; font-size: 13px; word-break: break-word; color: var(--ink); }
+.badge { font: 700 10px/1 var(--mono); padding: 3px 7px; border-radius: 999px; background: var(--chip); color: var(--acc-ink); white-space: nowrap; }
+.node-card[data-layer="gno-core"] .badge, .node-card[data-layer="realms"] .badge { background: var(--ok-bg); color: var(--ok); }
+.node-card[data-layer="validators"] .badge { background: var(--warn-bg); color: var(--warn); }
+.node-card[data-layer="wallets-sdk"] .badge { background: var(--sdk-bg); color: var(--sdk); }
+.node-desc { margin: 0; font-size: 12px; color: var(--mut); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.subs { display: flex; flex-wrap: wrap; gap: 4px; }
+.subs code, .edge-list code { font: 500 10.5px/1.3 var(--mono); padding: 2px 6px; border-radius: 6px; background: var(--card); border: 1px solid var(--line); color: var(--ink); }
+.node-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.src-link { font: 700 11.5px/1 var(--font); color: var(--acc-ink); text-decoration: none; }
+.src-link:hover { text-decoration: underline; }
+.inspector { position: sticky; top: 18px; padding: 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); box-shadow: var(--shadow); display: grid; gap: 12px; }
+.inspector-title { margin: 0; font-size: 15px; font-weight: 800; word-break: break-word; }
+.inspector-desc { margin: 0; font-size: 12.5px; color: var(--mut); }
+.edges-band { padding: 14px 16px; border-radius: 16px; background: var(--glass); border: 1px solid var(--line); }
+.edge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.edge-row { font-size: 12px; padding: 7px 10px; border-radius: 9px; background: var(--opaque); border: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.edge-row.focused { border-color: var(--acc); background: var(--chip); }
+.edge-label { color: var(--mut); font-size: 11.5px; }
+[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .node-card { transition: none; } }
+`
+}
+
+export function renderStandaloneJs() {
+    return `(function () {
+  var root = document.documentElement;
+  var q = new URLSearchParams(window.location.search);
+  var requested = q.get("theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  root.setAttribute("data-theme", requested === "light" || requested === "dark" ? requested : (prefersDark ? "dark" : "light"));
+
+  var activeLens = "all";
+  var searchQuery = "";
+  var focusedId = null;
+
+  var themeBtn = document.getElementById("theme-toggle");
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var next = root.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      themeBtn.textContent = next === "dark" ? "Light mode" : "Dark mode";
+    });
+  }
+
+  function updateVisibility() {
+    var needle = searchQuery.trim().toLowerCase();
+    document.querySelectorAll(".lens-btn").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.lens === activeLens);
+    });
+    document.querySelectorAll(".node-card").forEach(function (c) {
+      var lensMatch = activeLens === "all" || c.dataset.layer === activeLens || (activeLens === "samourai" && c.dataset.category === "samourai");
+      var textMatch = !needle || (c.textContent || "").toLowerCase().indexOf(needle) !== -1;
+      c.hidden = !(lensMatch && textMatch);
+    });
+    document.querySelectorAll(".layer-band").forEach(function (b) {
+      var visible = b.querySelectorAll(".node-card:not([hidden])").length;
+      b.hidden = visible === 0;
+    });
+    document.querySelectorAll(".edge-row").forEach(function (e) {
+      var show = activeLens === "all" || e.dataset.layer === activeLens ||
+        (activeLens === "samourai" && (e.dataset.from.indexOf("samouraiworld/") === 0 || e.dataset.to.indexOf("samouraiworld/") === 0));
+      e.hidden = !show;
+    });
+  }
+
+  function updateInspector(card) {
+    var titleEl = document.getElementById("inspector-title");
+    var descEl = document.getElementById("inspector-desc");
+    var layerEl = document.getElementById("inspector-layer");
+    var relEl = document.getElementById("inspector-relations");
+    var linkEl = document.getElementById("inspector-link");
+    if (!titleEl || !descEl || !layerEl || !relEl || !linkEl) return;
+
+    if (!card) {
+      titleEl.textContent = "Select any component";
+      descEl.textContent = "Click any node to inspect its verified connections, layer, and upstream source repository.";
+      layerEl.textContent = "Overview";
+      relEl.textContent = "";
+      linkEl.hidden = true;
+      return;
+    }
+
+    var id = card.dataset.id || "";
+    var titleNode = card.querySelector(".node-title");
+    var descNode = card.querySelector(".node-desc");
+    var linkNode = card.querySelector(".src-link");
+
+    titleEl.textContent = titleNode ? titleNode.textContent : id;
+    descEl.textContent = descNode ? descNode.textContent : "";
+    layerEl.textContent = card.dataset.layer || "ecosystem";
+    if (linkNode && linkNode.getAttribute("href")) {
+      linkEl.setAttribute("href", linkNode.getAttribute("href"));
+      linkEl.hidden = false;
+    } else {
+      linkEl.hidden = true;
+    }
+
+    while (relEl.firstChild) relEl.removeChild(relEl.firstChild);
+    var count = 0;
+    document.querySelectorAll(".edge-row").forEach(function (e) {
+      if (e.dataset.from === id || e.dataset.to === id) {
+        var li = document.createElement("li");
+        li.className = "edge-row focused";
+        var dir = e.dataset.from === id ? "→ " + e.dataset.to : "← " + e.dataset.from;
+        var label = e.querySelector(".edge-label");
+        li.textContent = dir + (label ? " · " + label.textContent : "");
+        relEl.appendChild(li);
+        count++;
+      }
+    });
+    if (count === 0) {
+      var empty = document.createElement("li");
+      empty.className = "edge-row";
+      empty.textContent = "Public ecosystem repository tracked in gnolove.";
+      relEl.appendChild(empty);
+    }
+  }
+
+  function applyFocus(nodeId) {
+    if (!nodeId || focusedId === nodeId) {
+      focusedId = null;
+      document.querySelectorAll(".node-card").forEach(function (c) {
+        c.classList.remove("focused");
+        c.classList.remove("dimmed");
+      });
+      document.querySelectorAll(".edge-row").forEach(function (e) { e.classList.remove("focused"); });
+      updateInspector(null);
+      return;
+    }
+    focusedId = nodeId;
+    var linked = new Set([nodeId]);
+    document.querySelectorAll(".edge-row").forEach(function (e) {
+      var hit = e.dataset.from === nodeId || e.dataset.to === nodeId;
+      e.classList.toggle("focused", hit);
+      if (hit) { linked.add(e.dataset.from); linked.add(e.dataset.to); }
+    });
+    var activeCard = null;
+    document.querySelectorAll(".node-card").forEach(function (c) {
+      var isLinked = linked.has(c.dataset.id);
+      c.classList.toggle("focused", c.dataset.id === nodeId);
+      c.classList.toggle("dimmed", !isLinked);
+      if (c.dataset.id === nodeId) activeCard = c;
+    });
+    updateInspector(activeCard);
+  }
+
+  document.querySelectorAll(".lens-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      activeLens = btn.dataset.lens || "all";
+      updateVisibility();
+    });
+  });
+
+  var searchInput = document.getElementById("eco-search");
+  if (searchInput) {
+    searchInput.addEventListener("input", function () {
+      searchQuery = searchInput.value || "";
+      updateVisibility();
+    });
+  }
+
+  document.querySelectorAll(".node-card").forEach(function (card) {
+    card.addEventListener("click", function () { applyFocus(card.dataset.id); });
+    card.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        applyFocus(card.dataset.id);
+      }
+    });
+  });
+
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") applyFocus(null);
+  });
+
+  var hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  if (hash.get("lens")) activeLens = hash.get("lens");
+  updateVisibility();
+  if (hash.get("focus")) applyFocus(hash.get("focus"));
+})();
+`
+}
+
+export function renderStandaloneMapHtml(model, purifier = makePurifier(), mapSlug = "gno-ecosystem") {
     const title = escapeHtml(model.meta.title)
     const subtitle = escapeHtml(model.meta.subtitle)
     const genInfo = escapeHtml(
@@ -303,6 +583,7 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier()) {
 
     const sectionsHtml = Array.from(grouped.entries())
         .map(([layer, nodes]) => {
+            const layerTitle = LAYER_LABELS[layer] || layer
             const cards = nodes
                 .map((n) => {
                     const safeHref = sanitizeHttpsUrl(n.source || "")
@@ -311,9 +592,12 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier()) {
                         ? `<div class="subs">${n.subcomponents.map((s) => `<code>${escapeHtml(s)}</code>`).join(" ")}</div>`
                         : ""
                     const link = safeHref
-                        ? `<a class="src-link" href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">source</a>`
+                        ? `<a class="src-link" href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`
                         : ""
-                    return `<article class="node-card${n.featured ? " featured" : ""}" data-id="${escapeHtml(n.id)}" data-layer="${escapeHtml(n.layer)}" data-category="${escapeHtml(n.category || "")}" tabindex="0">
+                    const classes = ["node-card"]
+                    if (n.featured) classes.push("featured")
+                    if (n.kind === "core-module") classes.push("core-hub")
+                    return `<article class="${classes.join(" ")}" data-id="${escapeHtml(n.id)}" data-layer="${escapeHtml(n.layer)}" data-category="${escapeHtml(n.category || "")}" tabindex="0">
   <div class="node-head"><span class="node-title">${escapeHtml(n.label)}</span><span class="badge">${badge}</span></div>
   <p class="node-desc">${escapeHtml(n.summary || n.path || "")}</p>
   ${subs}
@@ -322,7 +606,7 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier()) {
                 })
                 .join("\n")
             return `<section class="layer-band" data-layer-band="${escapeHtml(layer)}">
-  <h2>${escapeHtml(layer)} <span class="count">(${nodes.length})</span></h2>
+  <h2><span>${escapeHtml(layerTitle)}</span><span class="count">${nodes.length}</span></h2>
   <div class="node-grid">${cards}</div>
 </section>`
         })
@@ -335,104 +619,66 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier()) {
         )
         .join("\n")
 
-    const rawBody = `<header class="top">
-  <div><h1>${title}</h1><p class="sub">${subtitle}</p></div>
-  <div class="meta-pill">${genInfo}</div>
+    const rawBody = `<div class="shell">
+<header class="topbar">
+  <div class="title-group"><h1>${title}</h1><p class="sub">${subtitle}</p></div>
+  <div class="top-actions">
+    <a class="nav-pill${mapSlug === "gno-ecosystem" ? " current" : ""}" href="./gno-ecosystem.html">Gno Ecosystem</a>
+    <a class="nav-pill${mapSlug === "memba-platform" ? " current" : ""}" href="./memba-platform.html">Memba Platform</a>
+    <a class="nav-pill" href="/os/ecosystem">Open in Memba</a>
+    <button type="button" id="theme-toggle" class="theme-btn">Toggle theme</button>
+    <span class="meta-pill">${genInfo}</span>
+  </div>
 </header>
-<nav class="lens-bar" aria-label="Architecture lenses">${lensesHtml}</nav>
-<main id="canvas">${sectionsHtml}
-<section class="edges-band"><h2>Verified Architectural Relations (${(model.edges ?? []).length})</h2><ul class="edge-list">${edgesHtml}</ul></section>
-</main>`
+<div class="controls">
+  <nav class="lens-bar" aria-label="Architecture lenses">${lensesHtml}</nav>
+  <input id="eco-search" class="search-input" type="search" placeholder="Filter repositories, modules, realms..." aria-label="Filter components" />
+</div>
+<div class="workspace">
+  <main id="canvas" class="canvas">${sectionsHtml}
+  <section class="edges-band"><h2><span>Verified Architectural Relations</span><span class="count">${(model.edges ?? []).length}</span></h2><ul class="edge-list">${edgesHtml}</ul></section>
+  </main>
+  <aside class="inspector" aria-label="Component inspector">
+    <h2><span>Inspector</span><span id="inspector-layer" class="count">Overview</span></h2>
+    <h3 id="inspector-title" class="inspector-title">Select any component</h3>
+    <p id="inspector-desc" class="inspector-desc">Click any node to inspect its verified connections, layer, and upstream source repository.</p>
+    <a id="inspector-link" class="src-link" href="https://github.com/gnolang/gno" target="_blank" rel="noopener noreferrer" hidden>Open repository source ↗</a>
+    <ul id="inspector-relations" class="edge-list"></ul>
+  </aside>
+</div>
+</div>`
 
     // Mandatory DOMPurify pass on all rendered HTML markup derived from external metadata.
     const sanitizedBody = purifier.sanitize(rawBody, {
         USE_PROFILES: { html: true },
-        ADD_ATTR: ["data-lens", "data-id", "data-layer", "data-category", "data-layer-band", "data-from", "data-to", "tabindex", "target", "rel"],
+        ADD_ATTR: ["data-lens", "data-id", "data-layer", "data-category", "data-layer-band", "data-from", "data-to", "tabindex", "target", "rel", "hidden", "placeholder", "aria-label"],
         FORBID_TAGS: ["script", "iframe", "object", "embed", "form"],
         FORBID_ATTR: ["onerror", "onload", "onclick", "onmouseover", "style"],
     })
 
-    // Minimal opaque-origin safe interaction script (zero network calls, zero eval, zero innerHTML).
-    const interactionScript = `(function(){
-  var q = new URLSearchParams(window.location.search);
-  var t = q.get("theme");
-  if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-  function applyLens(lens) {
-    document.querySelectorAll(".lens-btn").forEach(function(b){ b.classList.toggle("active", b.dataset.lens === lens); });
-    document.querySelectorAll(".node-card").forEach(function(c){
-      var show = lens === "all" || c.dataset.layer === lens || (lens === "samourai" && c.dataset.category === "samourai");
-      c.hidden = !show;
-    });
-    document.querySelectorAll(".layer-band").forEach(function(b){
-      var visible = b.querySelectorAll(".node-card:not([hidden])").length;
-      b.hidden = visible === 0;
-    });
-    document.querySelectorAll(".edge-row").forEach(function(e){
-      var show = lens === "all" || e.dataset.layer === lens || (lens === "samourai" && (e.dataset.from.indexOf("samouraiworld/") === 0 || e.dataset.to.indexOf("samouraiworld/") === 0));
-      e.hidden = !show;
-    });
-  }
-  function applyFocus(nodeId) {
-    var linked = new Set([nodeId]);
-    document.querySelectorAll(".edge-row").forEach(function(e){
-      var hit = e.dataset.from === nodeId || e.dataset.to === nodeId;
-      e.classList.toggle("focused", hit);
-      if (hit) { linked.add(e.dataset.from); linked.add(e.dataset.to); }
-    });
-    document.querySelectorAll(".node-card").forEach(function(c){
-      c.classList.toggle("focused", linked.has(c.dataset.id));
-    });
-  }
-  document.querySelectorAll(".lens-btn").forEach(function(btn){
-    btn.addEventListener("click", function(){ applyLens(btn.dataset.lens); });
-  });
-  document.querySelectorAll(".node-card").forEach(function(card){
-    card.addEventListener("click", function(){ applyFocus(card.dataset.id); });
-  });
-  var hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  if (hash.get("lens")) applyLens(hash.get("lens"));
-  if (hash.get("focus")) applyFocus(hash.get("focus"));
-})();`
-
     return `<!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <meta name="referrer" content="no-referrer" />
 <title>${title}</title>
-<style>
-:root{--bg:#0b0f14;--panel:#121923;--card:#16202e;--border:#263447;--text:#e6edf5;--muted:#93a4b8;--accent:#38bdf8;--focus:#22c55e}
-:root[data-theme="light"]{--bg:#f8fafc;--panel:#ffffff;--card:#f1f5f9;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--accent:#0284c7;--focus:#16a34a}
-*{box-sizing:border-box}body{margin:0;padding:16px;font:14px/1.45 ui-sans-serif,system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text)}
-.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border)}
-h1{margin:0;font-size:18px}.sub{margin:4px 0 0;color:var(--muted);font-size:12px}.meta-pill{font-size:11px;padding:4px 8px;border:1px solid var(--border);border-radius:999px;color:var(--muted)}
-.lens-bar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}.lens-btn{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
-.lens-btn.active{border-color:var(--accent);color:var(--accent);font-weight:600}
-.layer-band{margin:16px 0;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:10px}
-.layer-band h2,.edges-band h2{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}.count{font-weight:400}
-.node-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-.node-card{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:10px;cursor:pointer}
-.node-card.featured{border-color:var(--accent)}.node-card.focused{outline:2px solid var(--focus)}
-.node-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.node-title{font-weight:600;font-size:13px;word-break:break-word}
-.badge{font-size:10px;padding:2px 6px;border-radius:4px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
-.node-desc{margin:6px 0;font-size:12px;color:var(--muted)}.subs{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
-.subs code,.edge-list code{font-size:11px;background:var(--panel);padding:1px 5px;border-radius:4px;border:1px solid var(--border)}
-.src-link{font-size:11px;color:var(--accent);text-decoration:none}
-.edges-band{margin:16px 0;padding:12px;background:var(--panel);border:1px solid var(--border);border-radius:10px}
-.edge-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}.edge-row{font-size:12px;padding:4px 6px;border-radius:4px}.edge-row.focused{background:var(--card);border-left:3px solid var(--focus)}
-.edge-label{color:var(--muted)}[hidden]{display:none !important}
-</style>
+<link rel="stylesheet" href="./ecosystem-map.css" />
 </head>
 <body>
 ${sanitizedBody}
-<script>${interactionScript}</script>
+<script src="./ecosystem-map.js" defer></script>
 </body>
 </html>
 `
 }
 
-export function buildEcosystemMaps(snapshotPath = DEFAULT_SNAPSHOT, outDocsDir = OUT_DOCS_DIR, outMapsDir = OUT_MAPS_DIR) {
+export function buildEcosystemMaps(
+    snapshotPath = DEFAULT_SNAPSHOT,
+    outDocsDir = OUT_DOCS_DIR,
+    outMapsDir = OUT_MAPS_DIR,
+    outOsDataDir = OUT_OS_DATA_DIR
+) {
     const raw = JSON.parse(fs.readFileSync(snapshotPath, "utf8"))
     const validated = validateAndFilterSnapshot(raw)
     const { gnoEcosystemModel, membaOsModel } = buildArchitectureModels(validated)
@@ -440,11 +686,21 @@ export function buildEcosystemMaps(snapshotPath = DEFAULT_SNAPSHOT, outDocsDir =
 
     fs.mkdirSync(outDocsDir, { recursive: true })
     fs.mkdirSync(outMapsDir, { recursive: true })
+    if (outOsDataDir) fs.mkdirSync(outOsDataDir, { recursive: true })
 
-    fs.writeFileSync(path.join(outDocsDir, "gno-ecosystem.architecture.json"), JSON.stringify(gnoEcosystemModel, null, 2) + "\n")
-    fs.writeFileSync(path.join(outDocsDir, "memba-platform.architecture.json"), JSON.stringify(membaOsModel, null, 2) + "\n")
-    fs.writeFileSync(path.join(outMapsDir, "gno-ecosystem.html"), renderStandaloneMapHtml(gnoEcosystemModel, purifier))
-    fs.writeFileSync(path.join(outMapsDir, "memba-platform.html"), renderStandaloneMapHtml(membaOsModel, purifier))
+    const gnoJson = JSON.stringify(gnoEcosystemModel, null, 2) + "\n"
+    const membaJson = JSON.stringify(membaOsModel, null, 2) + "\n"
+
+    fs.writeFileSync(path.join(outDocsDir, "gno-ecosystem.architecture.json"), gnoJson)
+    fs.writeFileSync(path.join(outDocsDir, "memba-platform.architecture.json"), membaJson)
+    if (outOsDataDir) {
+        fs.writeFileSync(path.join(outOsDataDir, "gno-ecosystem.architecture.json"), gnoJson)
+        fs.writeFileSync(path.join(outOsDataDir, "memba-platform.architecture.json"), membaJson)
+    }
+    fs.writeFileSync(path.join(outMapsDir, "ecosystem-map.css"), renderStandaloneCss())
+    fs.writeFileSync(path.join(outMapsDir, "ecosystem-map.js"), renderStandaloneJs())
+    fs.writeFileSync(path.join(outMapsDir, "gno-ecosystem.html"), renderStandaloneMapHtml(gnoEcosystemModel, purifier, "gno-ecosystem"))
+    fs.writeFileSync(path.join(outMapsDir, "memba-platform.html"), renderStandaloneMapHtml(membaOsModel, purifier, "memba-platform"))
 
     return {
         gnoEcosystemNodes: gnoEcosystemModel.nodes.length,
