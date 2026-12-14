@@ -7,6 +7,8 @@ import type { NetworkStats, ValidatorInfo } from "../../../lib/validators"
 import type { ValoperWithStatus } from "../../../lib/valopers"
 import type { SelectionScoreEdition, SelectionScoreEntry } from "../../../lib/validatorSelectionScores"
 import { classicForSection } from "../../page/classicRoute"
+import { GNO_CHAIN_ID, GNO_RPC_URL } from "../../../lib/config"
+import * as rpcFallback from "../../../lib/rpcFallback"
 import { urlForWindow, type WindowSpec } from "../../shell/windows"
 import ValidatorsWindow from "./native"
 
@@ -209,6 +211,33 @@ describe("Validators window · the active set", () => {
         await waitFor(() => expect(read.health).toHaveBeenCalled())
         expect(screen.queryByText(/looks halted/)).toBeNull()
         expect(stat("Block height")).toHaveTextContent("The RPC node reports it is in sync")
+    })
+
+    it.each(["frozen", "fast-clock"])("shows no halt when one RPC is %s and another follows the chain", async (problem) => {
+        const { checkNetworkHealth } = await vi.importActual<typeof import("../../../lib/networkStatus")>("../../../lib/networkStatus")
+        const fallback = "https://fallback.test"
+        const order = vi.spyOn(rpcFallback, "getRpcUrlsInOrder").mockReturnValue([GNO_RPC_URL, fallback])
+        vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+            const primary = String(input) === `${GNO_RPC_URL}/status`
+            return new Response(JSON.stringify({ result: {
+                node_info: { network: GNO_CHAIN_ID },
+                sync_info: {
+                    latest_block_height: primary && problem === "frozen" ? "451000" : "451780",
+                    latest_block_time: primary && problem === "frozen" ? "2026-11-18T13:16:54Z" : "2026-11-18T13:39:57Z",
+                },
+            } }), { headers: { Date: primary && problem === "fast-clock" ? "Wed, 18 Nov 2026 13:50:00 GMT" : "Wed, 18 Nov 2026 13:40:00 GMT" } })
+        }))
+        read.health.mockImplementation(checkNetworkHealth)
+        try {
+            show()
+            await screen.findByRole("table")
+            await waitFor(() => expect(client.getQueryData(["home", "chain-health", GNO_RPC_URL])).toMatchObject({ health: "healthy", blockAge: 3 }))
+            expect(screen.queryByText(/looks halted/)).toBeNull()
+            expect(stat("Block height")).toHaveTextContent("The RPC node reports it is in sync")
+        } finally {
+            order.mockRestore()
+            vi.unstubAllGlobals()
+        }
     })
 
     it("sorts by a column header, ascending then descending, and says so", async () => {

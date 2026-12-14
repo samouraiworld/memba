@@ -154,6 +154,26 @@ describe("checkNetworkHealth — a node left behind", () => {
         expect(rpc.prefer).toHaveBeenCalledWith(FALLBACK)
     })
 
+    it("keeps reading the advancing node when the fallback is the frozen one", async () => {
+        nodes({ [PRIMARY]: LIVE, [FALLBACK]: HALT })
+        expect((await checkNetworkHealth(PRIMARY)).health).toBe("healthy")
+        nodes({ [PRIMARY]: { ...LIVE, height: LIVE.height + 1 }, [FALLBACK]: HALT })
+        expect((await checkNetworkHealth(PRIMARY)).health).toBe("healthy")
+        expect(rpc.prefer).not.toHaveBeenCalled()
+    })
+
+    it.each([false, true])("uses the fresh reading at equal heights despite a fast node clock (reverse=%s)", async (reverse) => {
+        if (reverse) rpc.urls.reverse()
+        nodes({
+            [PRIMARY]: { ...LIVE, serverDate: "2026-11-18T13:50:00.000Z" },
+            [FALLBACK]: LIVE,
+        })
+        const result = await checkNetworkHealth(PRIMARY)
+        expect(result.health).toBe("healthy")
+        expect(result.blockAge).toBe(3)
+        expect(rpc.prefer).not.toHaveBeenCalled()
+    })
+
     it("reports a halt when every node is stuck, and moves no node", async () => {
         nodes({ [PRIMARY]: HALT, [FALLBACK]: { ...HALT, blockTime: "2026-11-18T13:16:54.000Z" } })
         const result = await checkNetworkHealth(PRIMARY)

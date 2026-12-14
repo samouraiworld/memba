@@ -115,8 +115,12 @@ export async function checkNetworkHealth(rpcUrl: string): Promise<NetworkStatusR
     // Every node reading ahead means our clock is off (no Date header): use them all.
     const believable = onChain.filter((r) => !r.ahead)
     const candidates = believable.length > 0 ? believable : onChain.length > 0 ? onChain : answered
-    // The highest block; on a tie (the same block), the node tried first.
-    const best = candidates.reduce((a, b) => (b.height > a.height ? b : a))
+    // The highest block. On a tie, use the younger reading: differing HTTP
+    // clocks must not let one node announce a halt for a block another sees
+    // as fresh. A tie still cannot trigger endpoint promotion below.
+    const best = candidates.reduce((a, b) => (
+        b.height > a.height || (b.height === a.height && b.blockAge < a.blockAge) ? b : a
+    ))
 
     const first = readings[0]
     if (
