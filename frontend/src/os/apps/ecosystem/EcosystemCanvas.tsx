@@ -3,7 +3,7 @@
  *
  * @module os/apps/ecosystem/EcosystemCanvas
  */
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import type { CanvasLayout, PositionedNode } from "./layout"
 import { edgeMatchesLens, LAYER_TITLES, matchesLens, ownerLabel, shortLabel, type ArchifyEdge } from "./types"
 
@@ -19,7 +19,7 @@ interface Props {
     active: boolean
 }
 
-const MIN_ZOOM = 0.6
+const MIN_ZOOM = 0.35
 const MAX_ZOOM = 1.5
 
 export function EcosystemCanvas({
@@ -59,6 +59,19 @@ export function EcosystemCanvas({
     useEffect(() => {
         fitToViewport()
     }, [fitToViewport])
+
+    // Attach non-passive wheel listener so Ctrl/Cmd+scroll zooms canvas without browser page zoom.
+    useEffect(() => {
+        const el = viewportRef.current
+        if (!el) return
+        const onWheel = (e: WheelEvent) => {
+            if (!e.ctrlKey && !e.metaKey) return
+            e.preventDefault()
+            setZoom((z) => Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, z + (e.deltaY < 0 ? 0.1 : -0.1))) * 100) / 100)
+        }
+        el.addEventListener("wheel", onWheel, { passive: false })
+        return () => el.removeEventListener("wheel", onWheel)
+    }, [])
 
     const focusId = hoveredId ?? selectedId
     const needle = search.trim().toLowerCase()
@@ -105,12 +118,6 @@ export function EcosystemCanvas({
         e.currentTarget.releasePointerCapture?.(e.pointerId)
     }
 
-    const handleWheel = (e: ReactWheelEvent<HTMLDivElement>) => {
-        if (!e.ctrlKey && !e.metaKey) return
-        e.preventDefault()
-        setZoom((z) => clampZoom(z + (e.deltaY < 0 ? 0.1 : -0.1)))
-    }
-
     const resetView = () => {
         fitToViewport()
     }
@@ -124,7 +131,6 @@ export function EcosystemCanvas({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
-            onWheel={handleWheel}
         >
             <div
                 className="os-eco-stage"
@@ -201,17 +207,17 @@ export function EcosystemCanvas({
                             onMouseEnter={() => onHover(node.id)}
                             onMouseLeave={() => onHover(null)}
                         >
-                            <div className="os-eco-node-top">
+                            <span className="os-eco-node-top">
                                 <span className="os-eco-node-name">{shortLabel(node)}</span>
                                 <span className="os-eco-node-tag">{badgeText}</span>
-                            </div>
-                            <p className="os-eco-node-desc">{node.summary || node.path}</p>
+                            </span>
+                            <span className="os-eco-node-desc">{node.summary || node.path}</span>
                             {Array.isArray(node.subcomponents) && node.subcomponents.length > 0 && (
-                                <div className="os-eco-node-subs">
+                                <span className="os-eco-node-subs">
                                     {node.subcomponents.slice(0, 3).map((sub) => (
                                         <code key={sub}>{sub.split("/").pop()}</code>
                                     ))}
-                                </div>
+                                </span>
                             )}
                         </button>
                     )

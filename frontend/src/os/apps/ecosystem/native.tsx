@@ -196,11 +196,11 @@ export default function EcosystemApp({ section, active, openApp }: NativeViewPro
                                                     aria-pressed={selectedId === n.id}
                                                     onClick={() => setSelectedId(n.id)}
                                                 >
-                                                    <div className="os-eco-node-top">
+                                                    <span className="os-eco-node-top">
                                                         <span className="os-eco-node-name">{shortLabel(n)}</span>
                                                         <span className="os-eco-node-tag">{owner ?? (n.category || n.kind)}</span>
-                                                    </div>
-                                                    <p className="os-eco-node-desc">{n.summary || n.path}</p>
+                                                    </span>
+                                                    <span className="os-eco-node-desc">{n.summary || n.path}</span>
                                                 </button>
                                             )
                                         })}
