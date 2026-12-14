@@ -64,7 +64,7 @@ export const REGISTERED_OS_APPS: readonly OsApp[] = [
     { id: "quests", name: "Quests", slug: "quests", summary: "Quests, XP, ranks and the XP leaderboard", tier: "v1.1", tint: ["#7AD36B", "#2FA35A"], dock: false,
       routes: ["quests", "quests/:questId", "quest-admin", "points", "leaderboard"] },
     { id: "explorer", name: "Explorer", slug: "explorer", summary: "Realm directory and on-chain explorer", tier: "v1.1", tint: ["#5AC8C8", "#2E8C9C"], dock: false,
-      routes: ["directory", "explorer/*"] },
+      routes: ["directory", "explorer/*", "usage"] },
     { id: "profile", name: "Profile", slug: "profile", summary: "Your profile and other people’s", tier: "v1.1", tint: ["#8E9BB5", "#56627C"], dock: false,
       routes: ["profile", "profile/:address", "u/:username"] },
     { id: "news", name: "News", slug: "news", summary: "Blog and changelog", tier: "v1.1", tint: ["#FF7A7A", "#E0463B"], dock: false,

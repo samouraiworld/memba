@@ -1,0 +1,171 @@
+/**
+ * realmUsage.test.ts — the realm usage API client: request shape, the error
+ * kind each failure maps to, the retry policy and the coverage helpers.
+ */
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("./config", () => ({
+    GNO_CHAIN_ID: "chain-id-1",
+    GNO_MONITORING_CHAIN: "monitoring-key-1",
+    GNO_MONITORING_API_URL: "https://mock-monitoring.example.com",
+}))
+
+const sentryMocks = vi.hoisted(() => ({ captureMessage: vi.fn() }))
+vi.mock("@sentry/react", async importOriginal => ({
+    ...(await importOriginal<typeof import("@sentry/react")>()),
+    captureMessage: sentryMocks.captureMessage,
+}))
+
+import {
+    RealmUsageError,
+    classifyRealmUsageFailure,
+    coverageDataSince,
+    coverageNeverEnabled,
+    fetchRealmUsageDetail,
+    fetchRealmUsagePackages,
+    fetchRealmUsageSummary,
+    fetchRealmUsageTop,
+    isRealmUsagePeriod,
+    isRealmUsageSort,
+    shouldRetryRealmUsage,
+} from "./realmUsage"
+import { coverage, jsonResponse, summary, textResponse, FIRST_ENABLED } from "../test/realmUsageFixtures"
+
+const fetchMock = vi.fn()
+
+beforeEach(() => {
+    fetchMock.mockReset()
+    sentryMocks.captureMessage.mockReset()
+    vi.stubGlobal("fetch", fetchMock)
+})
+afterEach(() => vi.unstubAllGlobals())
+
+function requestedUrl(): URL {
+    return new URL(fetchMock.mock.calls[0][0] as string)
+}
+
+async function failureOf(p: Promise<unknown>): Promise<RealmUsageError> {
+    try {
+        await p
+    } catch (e) {
+        expect(e).toBeInstanceOf(RealmUsageError)
+        return e as RealmUsageError
+    }
+    throw new Error("expected a RealmUsageError")
+}
+
+describe("realm usage requests", () => {
+    it("sends the monitoring chain key and the period to /api/realms/summary", async () => {
+        fetchMock.mockResolvedValue(jsonResponse(summary()))
+        const out = await fetchRealmUsageSummary("24h")
+        const url = requestedUrl()
+        expect(url.origin + url.pathname).toBe("https://mock-monitoring.example.com/api/realms/summary")
+        expect(url.searchParams.get("chain")).toBe("monitoring-key-1")
+        expect(url.searchParams.get("period")).toBe("24h")
+        expect(out.active_realms).toBe(12)
+    })
+
+    it("passes sort and limit to /api/realms/top", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ realms: [] }))
+        await fetchRealmUsageTop("7d", "storage")
+        const url = requestedUrl()
+        expect(url.pathname).toBe("/api/realms/top")
+        expect(url.searchParams.get("sort")).toBe("storage")
+        expect(url.searchParams.get("limit")).toBe("20")
+    })
+
+    it("passes the realm path to /api/realms/realm", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({}))
+        await fetchRealmUsageDetail("gno.land/r/demo/boards", "30d")
+        const url = requestedUrl()
+        expect(url.pathname).toBe("/api/realms/realm")
+        expect(url.searchParams.get("path")).toBe("gno.land/r/demo/boards")
+        expect(url.searchParams.get("period")).toBe("30d")
+    })
+
+    it("asks /api/realms/packages for a limit and no period", async () => {
+        fetchMock.mockResolvedValue(jsonResponse({ packages: [] }))
+        await fetchRealmUsagePackages()
+        const url = requestedUrl()
+        expect(url.pathname).toBe("/api/realms/packages")
+        expect(url.searchParams.get("limit")).toBe("20")
+        expect(url.searchParams.has("period")).toBe(false)
+    })
+
+    it("never calls the admin callers route", async () => {
+        fetchMock.mockImplementation(async () => jsonResponse({}))
+        await Promise.all([
+            fetchRealmUsageSummary("7d"), fetchRealmUsageTop("7d", "calls"),
+            fetchRealmUsageDetail("gno.land/r/x", "7d"), fetchRealmUsagePackages(),
+        ])
+        for (const [u] of fetchMock.mock.calls) expect(String(u)).not.toContain("/admin/")
+    })
+})
+
+describe("realm usage failures", () => {
+    it("maps a 400 on the chain to unavailable, without a Sentry warning", async () => {
+        fetchMock.mockResolvedValue(textResponse("invalid chain ID", 400))
+        const e = await failureOf(fetchRealmUsageSummary("7d"))
+        expect(e.kind).toBe("unavailable")
+        expect(e.status).toBe(400)
+        expect(sentryMocks.captureMessage).not.toHaveBeenCalled()
+    })
+
+    it("maps a 400 on retention to retention", async () => {
+        fetchMock.mockResolvedValue(textResponse("period 30d is longer than the realm usage data retention (14 days)", 400))
+        expect((await failureOf(fetchRealmUsageSummary("30d"))).kind).toBe("retention")
+    })
+
+    it("maps another 400 to bad-request", async () => {
+        fetchMock.mockResolvedValue(textResponse("limit must be an integer from 1 to 100", 400))
+        expect((await failureOf(fetchRealmUsageTop("7d", "calls"))).kind).toBe("bad-request")
+    })
+
+    it("maps a 503 to busy", async () => {
+        fetchMock.mockResolvedValue(textResponse("Realm usage data temporarily unavailable", 503))
+        const e = await failureOf(fetchRealmUsageSummary("7d"))
+        expect(e.kind).toBe("busy")
+        expect(e.status).toBe(503)
+    })
+
+    it("maps a network error to network", async () => {
+        fetchMock.mockRejectedValue(new TypeError("Failed to fetch"))
+        const e = await failureOf(fetchRealmUsageSummary("7d"))
+        expect(e.kind).toBe("network")
+        expect(e.status).toBeNull()
+    })
+
+    it("classifies a 429 and a 500 as network (retryable)", () => {
+        expect(classifyRealmUsageFailure(429, "")).toBe("network")
+        expect(classifyRealmUsageFailure(500, "")).toBe("network")
+    })
+
+    it("never retries a 400 and retries anything else once", () => {
+        expect(shouldRetryRealmUsage(0, new RealmUsageError("unavailable", 400, ""))).toBe(false)
+        expect(shouldRetryRealmUsage(0, new RealmUsageError("busy", 503, ""))).toBe(true)
+        expect(shouldRetryRealmUsage(1, new RealmUsageError("busy", 503, ""))).toBe(false)
+        expect(shouldRetryRealmUsage(0, new RealmUsageError("network", null, ""))).toBe(true)
+    })
+})
+
+describe("coverage helpers", () => {
+    it("treats a chain never counted as never enabled", () => {
+        expect(coverageNeverEnabled(coverage({ enabled: false, first_enabled_at: null }))).toBe(true)
+        expect(coverageNeverEnabled(coverage({ enabled: false, first_enabled_at: FIRST_ENABLED, disabled_at: "2026-12-15T00:00:00Z" }))).toBe(false)
+        expect(coverageNeverEnabled(coverage())).toBe(false)
+    })
+
+    it("gives the data start only when counting began inside the window", () => {
+        expect(coverageDataSince(coverage({ starts_after_window: true, first_enabled_at: FIRST_ENABLED }))).toBe(FIRST_ENABLED)
+        expect(coverageDataSince(coverage())).toBeNull()
+    })
+
+    it("validates periods and sorts", () => {
+        expect(isRealmUsagePeriod("30d")).toBe(true)
+        expect(isRealmUsagePeriod("1y")).toBe(false)
+        expect(isRealmUsagePeriod(null)).toBe(false)
+        expect(isRealmUsageSort("failures")).toBe(true)
+        expect(isRealmUsageSort("deposit")).toBe(false)
+    })
+})
