@@ -58,8 +58,8 @@ export function UsageUnavailable({ networkLabel }: { networkLabel: string }) {
         <div className="usage-state usage-state--muted" role="status" data-testid="usage-state-unavailable">
             <p className="usage-state__title">Usage data is not available on {networkLabel}.</p>
             <p className="usage-state__body">
-                The monitoring server does not count realm usage for this network. Switch to a network where it does
-                (gnoland-1 or onyx-1) to see chain and realm activity.
+                The monitoring server does not count realm usage for this network. Switch to another network to see
+                its chain and realm activity.
             </p>
         </div>
     )
@@ -80,6 +80,9 @@ export function CoverageNotes({ coverage, period }: { coverage: RealmUsageCovera
     }
     if (coverage.unrolled_days.length > 0 || coverage.pending_heights > 0) {
         notes.push({ key: "pending", text: "The most recent blocks are still being processed: the latest figures may rise." })
+    }
+    if (coverage.daily_as_of) {
+        notes.push({ key: "daily-as-of", text: `Daily figures as of ${formatUtc(coverage.daily_as_of)}: blocks stored since then are not included yet.` })
     }
     if (notes.length === 0) return null
     return (

@@ -26,11 +26,12 @@ import {
     fetchRealmUsagePackages,
     fetchRealmUsageSummary,
     fetchRealmUsageTop,
+    fillRealmUsageSeries,
     isRealmUsagePeriod,
     isRealmUsageSort,
     shouldRetryRealmUsage,
 } from "./realmUsage"
-import { coverage, jsonResponse, summary, textResponse, FIRST_ENABLED } from "../test/realmUsageFixtures"
+import { coverage, detail, jsonResponse, summary, textResponse, FIRST_ENABLED } from "../test/realmUsageFixtures"
 
 const fetchMock = vi.fn()
 
@@ -167,5 +168,38 @@ describe("coverage helpers", () => {
         expect(isRealmUsagePeriod(null)).toBe(false)
         expect(isRealmUsageSort("failures")).toBe(true)
         expect(isRealmUsageSort("deposit")).toBe(false)
+    })
+})
+
+describe("fillRealmUsageSeries", () => {
+    const point = (bucket: string, calls: number) => ({ bucket, calls, calls_failed: 0, gas_used: 0, gas_estimated: 0, fees_ugnot: 0, storage_bytes_delta: 0 })
+
+    it("puts back quiet days as zeros between active days", () => {
+        const d = detail({
+            from: "2026-12-07T00:00:00Z", to: "2026-12-10T15:00:00Z",
+            coverage: coverage({ first_enabled_at: "2026-11-01T00:00:00Z" }),
+            series: [point("2026-12-07T00:00:00Z", 5), point("2026-12-10T00:00:00Z", 7)],
+        })
+        const out = fillRealmUsageSeries(d)
+        expect(out.map(p => p.bucket.slice(0, 10))).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10"])
+        expect(out.map(p => p.calls)).toEqual([5, 0, 0, 7])
+    })
+
+    it("does not invent zero buckets before counting started", () => {
+        const d = detail({
+            from: "2026-12-07T00:00:00Z", to: "2026-12-14T15:00:00Z",
+            coverage: coverage({ first_enabled_at: "2026-12-13T13:12:00Z", starts_after_window: true }),
+            series: [point("2026-12-14T00:00:00Z", 3)],
+        })
+        expect(fillRealmUsageSeries(d).map(p => p.bucket.slice(0, 10))).toEqual(["2026-12-13", "2026-12-14"])
+    })
+
+    it("fills hours for a 24h window and stops where counting stopped", () => {
+        const d = detail({
+            period: "24h", series_bucket: "hour", from: "2026-12-14T10:30:00Z", to: "2026-12-14T15:30:00Z",
+            coverage: coverage({ enabled: false, disabled_at: "2026-12-14T13:00:00Z" }),
+            series: [point("2026-12-14T12:00:00Z", 2)],
+        })
+        expect(fillRealmUsageSeries(d).map(p => p.bucket.slice(11, 13))).toEqual(["10", "11", "12", "13"])
     })
 })

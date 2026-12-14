@@ -225,6 +225,43 @@ export function fetchRealmUsagePackages(limit = 20, signal?: AbortSignal): Promi
 
 // ── Coverage ────────────────────────────────────────────────────────────
 
+const BUCKET_MS = { hour: 3_600_000, day: 86_400_000 } as const
+const MAX_FILLED_BUCKETS = 1000
+
+/**
+ * The detail series with the buckets the server leaves out (no activity)
+ * put back as zeros, so quiet hours or days show as gaps in the chart instead
+ * of the active buckets drawn side by side. Only buckets inside the counted
+ * part of the window get a zero: before counting started or after it stopped,
+ * nothing was counted, which is not the same as no activity.
+ */
+export function fillRealmUsageSeries(d: RealmUsageDetail): RealmUsagePoint[] {
+    const step = BUCKET_MS[d.series_bucket]
+    const time = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : NaN)
+    let start = time(d.from)
+    let end = time(d.to)
+    const first = time(d.coverage.first_enabled_at)
+    const stop = time(d.coverage.disabled_at)
+    if (Number.isFinite(first)) start = Math.max(start, first)
+    if (Number.isFinite(stop)) end = Math.min(end, stop)
+    if (!step || !Number.isFinite(start) || !Number.isFinite(end) || end < start) return d.series
+    // UTC hours and days both start on a multiple of their length since the epoch.
+    const from = Math.floor(start / step) * step
+    if ((end - from) / step > MAX_FILLED_BUCKETS) return d.series
+
+    const byTime = new Map<number, RealmUsagePoint>()
+    for (const p of d.series) byTime.set(time(p.bucket), p)
+    for (let t = from; t <= end; t += step) {
+        if (!byTime.has(t)) {
+            byTime.set(t, {
+                bucket: new Date(t).toISOString(),
+                calls: 0, calls_failed: 0, gas_used: 0, gas_estimated: 0, fees_ugnot: 0, storage_bytes_delta: 0,
+            })
+        }
+    }
+    return [...byTime.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => p)
+}
+
 /** The chain has never been counted: the server answers, but with nothing. */
 export function coverageNeverEnabled(c: RealmUsageCoverage): boolean {
     return !c.enabled && !c.first_enabled_at
