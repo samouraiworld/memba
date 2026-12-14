@@ -42,6 +42,17 @@ const ERROR_PATTERNS: ErrorPattern[] = [
         message: "Not enough GNOT in your wallet to complete this transaction.",
         hint: "Top up your wallet or reduce the transaction amount.",
     },
+    // ── Governance account freeze (gnolang/gno#6520, v1.9.0) ───
+    {
+        match: /session key\s+\S+\s+is frozen/i,
+        message: "This session key has been frozen by network governance and cannot sign transactions.",
+        hint: "Revoke this session key and check gno.land governance notices.",
+    },
+    {
+        match: /account\s+\S+\s+is frozen/i,
+        message: "This account has been frozen by network governance and cannot sign transactions.",
+        hint: "Check gno.land GovDAO proposals (auth:p:frozen_addrs) for details.",
+    },
     // ── Deploy / namespace authorization ─────────────────
     // gno's VM raises UnauthorizedUserError only on the AddPackage (deploy)
     // path — either the wallet hasn't registered a gno.land @username namespace,
