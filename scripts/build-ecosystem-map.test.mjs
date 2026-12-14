@@ -85,8 +85,8 @@ test("DOMPurify and strict escaping neutralize XSS payloads in external reposito
     assert.equal(html.includes("<script>evil()</script>"), false)
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"))
     assert.ok(html.includes("Safe text"))
-    // Exactly one static interaction script block (no injected scripts)
-    assert.equal((html.match(/<script>/g) || []).length, 1)
+    // Exactly one static interaction script element (case-insensitive, no injected scripts)
+    assert.equal((html.match(/<script\b/gi) || []).length, 1)
 })
 
 test("generated standalone maps have zero third-party network requests and are deterministic", () => {
@@ -100,7 +100,7 @@ test("generated standalone maps have zero third-party network requests and are d
         buildEcosystemMaps(SNAPSHOT_PATH, docsA, mapsA)
         buildEcosystemMaps(SNAPSHOT_PATH, docsB, mapsB)
 
-        for (const file of ["gno-ecosystem.html", "memba-os.html"]) {
+        for (const file of ["gno-ecosystem.html", "memba-platform.html"]) {
             const htmlA = fs.readFileSync(path.join(mapsA, file), "utf8")
             const htmlB = fs.readFileSync(path.join(mapsB, file), "utf8")
             assert.equal(htmlA, htmlB, `${file} must be byte-deterministic`)

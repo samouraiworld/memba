@@ -442,9 +442,9 @@ export function buildEcosystemMaps(snapshotPath = DEFAULT_SNAPSHOT, outDocsDir =
     fs.mkdirSync(outMapsDir, { recursive: true })
 
     fs.writeFileSync(path.join(outDocsDir, "gno-ecosystem.architecture.json"), JSON.stringify(gnoEcosystemModel, null, 2) + "\n")
-    fs.writeFileSync(path.join(outDocsDir, "memba-os.architecture.json"), JSON.stringify(membaOsModel, null, 2) + "\n")
+    fs.writeFileSync(path.join(outDocsDir, "memba-platform.architecture.json"), JSON.stringify(membaOsModel, null, 2) + "\n")
     fs.writeFileSync(path.join(outMapsDir, "gno-ecosystem.html"), renderStandaloneMapHtml(gnoEcosystemModel, purifier))
-    fs.writeFileSync(path.join(outMapsDir, "memba-os.html"), renderStandaloneMapHtml(membaOsModel, purifier))
+    fs.writeFileSync(path.join(outMapsDir, "memba-platform.html"), renderStandaloneMapHtml(membaOsModel, purifier))
 
     return {
         gnoEcosystemNodes: gnoEcosystemModel.nodes.length,
