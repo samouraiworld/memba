@@ -1,35 +1,76 @@
 #!/bin/sh
 set -e
 
-DB=/data/memba.db
-# The integrity-check subcommand reads DB_PATH; keep it pinned to the same file.
+DB=${DB_PATH:-/data/memba.db}
 export DB_PATH="$DB"
+MEMBA_BIN=${MEMBA_BIN:-./memba}
+LITESTREAM_BIN=${LITESTREAM_BIN:-litestream}
+LITESTREAM_CONFIG=${LITESTREAM_CONFIG:-/etc/litestream.yml}
+
+# Both cleanup and the quarantine check need to enumerate the volume.
+if [ ! -r "$(dirname "$DB")" ]; then
+    echo "Cannot inspect database directory for $DB" >&2
+    exit 1
+fi
+
+# A restore interrupted at any point before rename is disposable.
+rm -f "${DB}.restore.tmp"*
+if [ -L "$DB" ] || { [ -e "$DB" ] && [ ! -f "$DB" ]; }; then
+    echo "Expected a regular database file at $DB" >&2
+    exit 1
+fi
 
 if [ -f "$DB" ]; then
-    # Gate the existing file on PRAGMA integrity_check (via the app binary — the
-    # runtime image has no sqlite3 CLI). Previously a present-but-corrupt file
-    # was trusted as-is and Litestream replicated the corruption forward into
-    # the S3 replica, aging the last good snapshot out of the 168h retention.
-    if ./memba integrity-check; then
+    if "$MEMBA_BIN" integrity-check; then
         echo "Database passes integrity check"
     else
         TS=$(date -u +%Y%m%d_%H%M%S)
-        echo "CORRUPT database detected — quarantining to ${DB}.corrupt-${TS} and restoring from replica"
-        mv "$DB" "${DB}.corrupt-${TS}"
-        if [ -f "${DB}-wal" ]; then mv "${DB}-wal" "${DB}-wal.corrupt-${TS}"; fi
-        if [ -f "${DB}-shm" ]; then mv "${DB}-shm" "${DB}-shm.corrupt-${TS}"; fi
-        # Deliberately NO -if-replica-exists and NO || true here: with a corrupt
-        # local DB, silently booting a fresh empty database would present as
-        # total data loss. Fail loudly instead; recovery = manual Litestream
-        # restore per OPS_RUNBOOK §4.7, or a volume snapshot per §4.3. (The old
-        # /data/backups VACUUM copies are RETIRED — W2.3; any leftovers on the
-        # volume are stale.)
-        litestream restore -v -config /etc/litestream.yml -o "$DB" "$DB"
+        quarantine="${DB}.corrupt-${TS}"
+        while [ -e "$quarantine" ]; do quarantine="${quarantine}.again"; done
+        echo "Database failed integrity check. Quarantining $DB to $quarantine before restore." >&2
+        # Move the DB first so even an interruption here leaves a quarantine marker.
+        mv "$DB" "$quarantine"
+        for suffix in -wal -shm -journal; do
+            if [ -e "${DB}${suffix}" ]; then mv "${DB}${suffix}" "${quarantine}${suffix}"; fi
+        done
     fi
-else
-    echo "No database found, attempting to restore from replica"
-    # First boot has no replica yet — that's fine, the app creates a fresh DB.
-    litestream restore -v -if-replica-exists -config /etc/litestream.yml -o "$DB" "$DB" || true
+fi
+
+if [ ! -f "$DB" ]; then
+    TMP="${DB}.restore.tmp.$$"
+    allow_empty=false
+    case "${MEMBA_ALLOW_EMPTY_DB_BOOTSTRAP:-}" in
+        1|true)
+            set -- "${DB}.corrupt-"*
+            if [ ! -e "$1" ]; then allow_empty=true; fi
+            ;;
+    esac
+
+    set -- restore
+    if [ "$allow_empty" = true ]; then set -- "$@" -if-replica-exists; fi
+    echo "Restoring $DB from replica into $TMP"
+    "$LITESTREAM_BIN" "$@" -config "$LITESTREAM_CONFIG" -o "$TMP" "$DB"
+
+    if [ -L "$TMP" ]; then
+        echo "Unexpected symlink at restore destination $TMP" >&2
+        exit 1
+    elif [ -f "$TMP" ]; then
+        # Only the main file is renamed. Never validate against unmerged pages.
+        if [ -s "${TMP}-wal" ] || [ -s "${TMP}-journal" ]; then
+            echo "Restore left unmerged SQLite sidecars at $TMP" >&2
+            exit 1
+        fi
+        DB_PATH="$TMP" "$MEMBA_BIN" integrity-check --require-schema
+        rm -f "${DB}-wal" "${DB}-shm" "${DB}-journal"
+        mv "$TMP" "$DB"
+        rm -f "${TMP}-wal" "${TMP}-shm" "${TMP}-journal"
+    elif [ "$allow_empty" = true ] && [ ! -e "$TMP" ]; then
+        echo "No replica found. Explicit empty database bootstrap enabled."
+        rm -f "${DB}-wal" "${DB}-shm" "${DB}-journal"
+    else
+        echo "Replica restore produced no database at $TMP" >&2
+        exit 1
+    fi
 fi
 
 # ── BARRICADE attester key ──────────────────────────────────────────────────
@@ -69,4 +110,4 @@ unset ARCADE_ATTESTER_MNEMONIC
 export LITESTREAM_MANAGED=1
 
 # Run litestream with your app as the subprocess.
-exec litestream replicate -exec "./memba" -config /etc/litestream.yml
+exec "$LITESTREAM_BIN" replicate -exec "$MEMBA_BIN" -config "$LITESTREAM_CONFIG"
