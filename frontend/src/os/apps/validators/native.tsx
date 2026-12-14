@@ -30,12 +30,15 @@ import { Chips, Empty, ErrorState, Loading, Pill, Segmented, StatGrid, Table, ty
 import type { NativeViewProps } from "../../native/types"
 import { classicForSection, classicHome, sectionForClassic } from "../../page/classicRoute"
 import { specForTarget } from "../../shell/windows"
+import { OS_ENABLED } from "../../flag"
+import ManagedValidatorPreview from "./ManagedValidatorPreview"
 import "./validators.css"
 
 const APP = "validators"
 const PAGE_SIZE = 25
 const REGISTRY_REFRESH_MS = 5 * 60_000
 const NETWORK_QUERY = "tab=network"
+const DEPLOY_PREVIEW = "deploy-preview"
 
 type List = "active" | "candidates"
 type HealthFilter = ValidatorHealthStatus | "all"
@@ -296,6 +299,7 @@ function Home({ query, session, active, open, push }: Pick<NativeViewProps, "que
                     <p className="os-sub">The consensus set of {session.network.chainId}, and the operators registered on chain that are not in it.</p>
                 </div>
                 <div className="os-row">
+                    {OS_ENABLED && <button type="button" className="os-btn os-quiet" onClick={() => push(spec(DEPLOY_PREVIEW, viewQuery(view)))}>Deploy Validator (Preview)</button>}
                     <button type="button" className="os-btn os-quiet" onClick={() => push(spec(null, NETWORK_QUERY))}>Network</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => openClassic("validators/hacker")}>Hacker mode</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => open(alerts())}>Alerts</button>
@@ -336,6 +340,9 @@ function AlertsMoved({ open }: Pick<NativeViewProps, "open">) {
 }
 
 export default function ValidatorsWindow({ section, query, session, active, open, push, fallback }: NativeViewProps) {
+    if (OS_ENABLED && section === DEPLOY_PREVIEW) {
+        return <ManagedValidatorPreview onExit={() => open(specForTarget({ kind: "app", app: APP, section: null, query })!)} />
+    }
     if (section === "alerts") return <AlertsMoved open={open} />
     const home = classicForSection(APP, section) === classicHome(APP)
     if (!home || new URLSearchParams(query).get("tab") === "network") return <>{fallback}</>
