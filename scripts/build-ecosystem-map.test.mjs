@@ -1,0 +1,99 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import {
+    validateAndFilterSnapshot,
+    buildArchitectureModels,
+    renderStandaloneMapHtml,
+    buildEcosystemMaps,
+} from "./build-ecosystem-map.mjs"
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const REPO_ROOT = path.resolve(__dirname, "..")
+const SNAPSHOT_PATH = path.join(REPO_ROOT, "docs", "ecosystem", "sources.snapshot.json")
+
+test("production snapshot validates 60 public repositories and puts gnolang/gno at center", () => {
+    const raw = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, "utf8"))
+    const validated = validateAndFilterSnapshot(raw)
+    assert.equal(validated.publicRepos.length, 60)
+    const ids = new Set(validated.publicRepos.map((r) => r.id))
+    assert.ok(ids.has("gnolang/gno"))
+    assert.ok(ids.has("samouraiworld/memba"))
+    assert.ok(ids.has("samouraiworld/gno-node-supervisor"))
+    assert.ok(ids.has("samouraiworld/gno-validator-tools"))
+
+    const { gnoEcosystemModel, membaOsModel } = buildArchitectureModels(validated)
+    const coreModules = gnoEcosystemModel.nodes.filter((n) => n.kind === "core-module")
+    assert.equal(coreModules.length, 5)
+    assert.deepEqual(
+        coreModules.map((m) => m.id),
+        ["gnovm", "tm2", "gnoland", "gno-examples", "gno-contribs"]
+    )
+    assert.ok(membaOsModel.nodes.some((n) => n.id === "realm:memba_gov"))
+    assert.ok(membaOsModel.nodes.some((n) => n.id === "realm:validator_scores"))
+})
+
+test("positive allowlist rejects private or unlisted repositories before ingestion", () => {
+    const raw = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, "utf8"))
+    const withPrivate = structuredClone(raw)
+    withPrivate.publicRepositories.push({
+        id: "org/private-security-repo",
+        branch: "main",
+        category: "core",
+        status: "active",
+        private: true,
+    })
+    assert.throws(() => validateAndFilterSnapshot(withPrivate), /Private repository rejected/)
+
+    const withUnlistedRel = structuredClone(raw)
+    withUnlistedRel.relations.push({
+        from: "org/unlisted-repo",
+        to: "gnoland",
+        label: "should fail",
+        layer: "gno-core",
+    })
+    assert.throws(() => validateAndFilterSnapshot(withUnlistedRel), /unlisted repository/)
+})
+
+test("DOMPurify and strict escaping neutralize XSS payloads in external repository metadata", () => {
+    const raw = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, "utf8"))
+    const poisoned = structuredClone(raw)
+    poisoned.publicRepositories[0].description = `<img src=x onerror=alert(1)><script>evil()</script>Safe text`
+    const validated = validateAndFilterSnapshot(poisoned)
+    const { gnoEcosystemModel } = buildArchitectureModels(validated)
+    const html = renderStandaloneMapHtml(gnoEcosystemModel)
+
+    assert.equal(html.includes("<img"), false)
+    assert.equal(html.includes("<script>evil()</script>"), false)
+    assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"))
+    assert.ok(html.includes("Safe text"))
+    // Exactly one static interaction script block (no injected scripts)
+    assert.equal((html.match(/<script>/g) || []).length, 1)
+})
+
+test("generated standalone maps have zero third-party network requests and are deterministic", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "memba-ecosystem-map-"))
+    try {
+        const docsA = path.join(tmp, "docs-a")
+        const mapsA = path.join(tmp, "maps-a")
+        const docsB = path.join(tmp, "docs-b")
+        const mapsB = path.join(tmp, "maps-b")
+
+        buildEcosystemMaps(SNAPSHOT_PATH, docsA, mapsA)
+        buildEcosystemMaps(SNAPSHOT_PATH, docsB, mapsB)
+
+        for (const file of ["gno-ecosystem.html", "memba-os.html"]) {
+            const htmlA = fs.readFileSync(path.join(mapsA, file), "utf8")
+            const htmlB = fs.readFileSync(path.join(mapsB, file), "utf8")
+            assert.equal(htmlA, htmlB, `${file} must be byte-deterministic`)
+            assert.ok(htmlA.includes('<meta name="referrer" content="no-referrer" />'))
+            assert.equal(/<(script|link|img|iframe)\b[^>]+(src|href)\s*=\s*["']https?:/i.test(htmlA), false)
+            assert.equal(/\bfetch\s*\(/i.test(htmlA), false)
+        }
+    } finally {
+        fs.rmSync(tmp, { recursive: true, force: true })
+    }
+})
