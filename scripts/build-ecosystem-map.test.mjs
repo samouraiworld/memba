@@ -36,7 +36,7 @@ test("production snapshot validates 60 public repositories and puts gnolang/gno 
     assert.ok(membaOsModel.nodes.some((n) => n.id === "realm:validator_scores"))
 })
 
-test("positive allowlist rejects private or unlisted repositories before ingestion", () => {
+test("positive allowlist rejects private or unlisted repositories before ingestion without leaking names", () => {
     const raw = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, "utf8"))
     const withPrivate = structuredClone(raw)
     withPrivate.publicRepositories.push({
@@ -46,7 +46,22 @@ test("positive allowlist rejects private or unlisted repositories before ingesti
         status: "active",
         private: true,
     })
-    assert.throws(() => validateAndFilterSnapshot(withPrivate), /Private repository rejected/)
+    assert.throws(
+        () => validateAndFilterSnapshot(withPrivate),
+        (err) => /Private repository rejected/.test(err.message) && !err.message.includes("private-security-repo")
+    )
+
+    const withUnreviewedExtra = structuredClone(raw)
+    withUnreviewedExtra.publicRepositories.push({
+        id: "org/unreviewed-repo",
+        branch: "main",
+        category: "core",
+        status: "active",
+    })
+    assert.throws(
+        () => validateAndFilterSnapshot(withUnreviewedExtra),
+        (err) => /pinned public allowlist digest/.test(err.message) && !err.message.includes("unreviewed-repo")
+    )
 
     const withUnlistedRel = structuredClone(raw)
     withUnlistedRel.relations.push({

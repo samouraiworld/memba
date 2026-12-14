@@ -12,6 +12,7 @@
  *    without allow-same-origin, allow-forms, or allow-popups; zero third-party requests).
  */
 
+import crypto from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -31,6 +32,8 @@ const createDOMPurify = frontendRequire("dompurify")
 const REPO_ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}\/[A-Za-z0-9._-]{1,100}$/
 const ALLOWED_CATEGORIES = new Set(["core", "samourai", "gnoverse", "onbloc", "partner", "community"])
 const ALLOWED_STATUSES = new Set(["active", "inactive", "unavailable"])
+// SHA-256 of sorted lowercase public repository IDs from samouraiworld/gnolove@566da75 (60 entries).
+export const PINNED_PUBLIC_ALLOWLIST_SHA256 = "cdb661cf8db6cf6c4312ae778de55ec4cad14f02a6eb09f3884d8384ca7530dc"
 
 function makePurifier() {
     const window = new JSDOM("").window
@@ -71,17 +74,17 @@ export function validateAndFilterSnapshot(snapshot) {
     const allowlist = new Map()
     for (const repo of snapshot.publicRepositories ?? []) {
         if (repo.private === true) {
-            throw new Error(`Private repository rejected before ingestion: ${repo.id}`)
+            throw new Error("Private repository rejected before ingestion")
         }
         if (!REPO_ID_RE.test(repo.id || "")) {
-            throw new Error(`Invalid repository id: ${repo.id}`)
+            throw new Error("Invalid repository id in snapshot")
         }
         if (!ALLOWED_CATEGORIES.has(repo.category) || !ALLOWED_STATUSES.has(repo.status)) {
-            throw new Error(`Invalid category/status for repository: ${repo.id}`)
+            throw new Error("Invalid category/status in snapshot")
         }
         const key = repo.id.toLowerCase()
         if (allowlist.has(key)) {
-            throw new Error(`Duplicate repository in allowlist: ${repo.id}`)
+            throw new Error("Duplicate repository in snapshot allowlist")
         }
         allowlist.set(key, {
             id: repo.id,
@@ -91,6 +94,14 @@ export function validateAndFilterSnapshot(snapshot) {
             description: String(repo.description || "").trim().slice(0, 280),
             url: sanitizeHttpsUrl(`https://github.com/${repo.id}`),
         })
+    }
+
+    const digest = crypto
+        .createHash("sha256")
+        .update(Array.from(allowlist.keys()).sort().join("\n") + "\n")
+        .digest("hex")
+    if (digest !== PINNED_PUBLIC_ALLOWLIST_SHA256) {
+        throw new Error("Snapshot repository list does not match pinned public allowlist digest")
     }
 
     const coreIds = new Set((snapshot.gnoCore?.modules ?? []).map((m) => m.id))
