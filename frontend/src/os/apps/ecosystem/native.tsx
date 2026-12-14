@@ -44,12 +44,13 @@ export default function EcosystemApp({ section, active, openApp }: NativeViewPro
     const layout = useMemo(() => computeCanvasLayout(mapId, model), [mapId, model])
 
     useEffect(() => {
+        if (!active) return
         const onKey = (ev: KeyboardEvent) => {
             if (ev.key === "Escape") setSelectedId(null)
         }
         window.addEventListener("keydown", onKey)
         return () => window.removeEventListener("keydown", onKey)
-    }, [])
+    }, [active])
 
     const switchMap = (next: MapId) => {
         setMapId(next)

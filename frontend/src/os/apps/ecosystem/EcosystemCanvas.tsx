@@ -49,7 +49,7 @@ export function EcosystemCanvas({
             (rect.height - pad) / layout.height,
             1.0,
         )
-        const nextZoom = Math.round(Math.max(MIN_ZOOM, fit) * 100) / 100
+        const nextZoom = Math.round(Math.max(0.2, fit) * 100) / 100
         const nextX = Math.max(12, Math.round((rect.width - layout.width * nextZoom) / 2))
         const nextY = Math.max(10, Math.round((rect.height - layout.height * nextZoom) / 2))
         setZoom(nextZoom)

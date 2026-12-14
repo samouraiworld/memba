@@ -435,9 +435,11 @@ export function renderStandaloneJs() {
       var visible = b.querySelectorAll(".node-card:not([hidden])").length;
       b.hidden = visible === 0;
     });
-    document.querySelectorAll(".edge-row").forEach(function (e) {
+    document.querySelectorAll("#canvas .edge-row").forEach(function (e) {
+      var from = e.dataset.from || "";
+      var to = e.dataset.to || "";
       var show = activeLens === "all" || e.dataset.layer === activeLens ||
-        (activeLens === "samourai" && (e.dataset.from.indexOf("samouraiworld/") === 0 || e.dataset.to.indexOf("samouraiworld/") === 0));
+        (activeLens === "samourai" && (from.indexOf("samouraiworld/") === 0 || to.indexOf("samouraiworld/") === 0));
       e.hidden = !show;
     });
   }
@@ -476,7 +478,7 @@ export function renderStandaloneJs() {
 
     while (relEl.firstChild) relEl.removeChild(relEl.firstChild);
     var count = 0;
-    document.querySelectorAll(".edge-row").forEach(function (e) {
+    document.querySelectorAll("#canvas .edge-row").forEach(function (e) {
       if (e.dataset.from === id || e.dataset.to === id) {
         var li = document.createElement("li");
         li.className = "edge-row focused";
@@ -502,13 +504,13 @@ export function renderStandaloneJs() {
         c.classList.remove("focused");
         c.classList.remove("dimmed");
       });
-      document.querySelectorAll(".edge-row").forEach(function (e) { e.classList.remove("focused"); });
+      document.querySelectorAll("#canvas .edge-row").forEach(function (e) { e.classList.remove("focused"); });
       updateInspector(null);
       return;
     }
     focusedId = nodeId;
     var linked = new Set([nodeId]);
-    document.querySelectorAll(".edge-row").forEach(function (e) {
+    document.querySelectorAll("#canvas .edge-row").forEach(function (e) {
       var hit = e.dataset.from === nodeId || e.dataset.to === nodeId;
       e.classList.toggle("focused", hit);
       if (hit) { linked.add(e.dataset.from); linked.add(e.dataset.to); }
@@ -541,6 +543,7 @@ export function renderStandaloneJs() {
   document.querySelectorAll(".node-card").forEach(function (card) {
     card.addEventListener("click", function () { applyFocus(card.dataset.id); });
     card.addEventListener("keydown", function (ev) {
+      if (ev.target !== card) return;
       if (ev.key === "Enter" || ev.key === " ") {
         ev.preventDefault();
         applyFocus(card.dataset.id);
