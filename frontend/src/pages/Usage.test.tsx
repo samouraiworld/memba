@@ -7,6 +7,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { useEffect } from "react"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, useLocation } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
@@ -42,7 +43,8 @@ const OK: Record<string, Handler> = {
 
 let lastSearch = ""
 function SearchProbe() {
-    lastSearch = useLocation().search
+    const { search } = useLocation()
+    useEffect(() => { lastSearch = search }, [search])
     return null
 }
 
@@ -147,6 +149,12 @@ describe("Usage page: partial data", () => {
         expect(screen.getByTestId("usage-coverage-partial")).toHaveTextContent("2026-12-14")
         expect(screen.getByTestId("usage-coverage-pending")).toBeInTheDocument()
         expect(screen.getByTestId("usage-tile-fees")).toHaveTextContent("since Dec 14, 2026, 13:12 UTC")
+    })
+
+    it("notes daily figures that miss the blocks stored since the last rollup", async () => {
+        serve({ ...OK, "/api/realms/summary": () => jsonResponse(summary({ coverage: coverage({ daily_as_of: "2026-12-14T14:00:00Z" }) })) })
+        mount()
+        expect(await screen.findByTestId("usage-coverage-daily-as-of")).toHaveTextContent("Daily figures as of Dec 14, 2026, 14:00 UTC")
     })
 
     it("notes when counting stopped", async () => {

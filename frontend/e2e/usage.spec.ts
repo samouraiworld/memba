@@ -104,6 +104,10 @@ test.describe('Usage page', () => {
             const drawer = page.getByTestId('usage-drawer')
             await expect(drawer).toContainText('CreateThread')
             await expect(drawer.getByTestId('usage-series-chart')).toBeVisible()
+            // Bars are drawn, not just an empty frame. Quiet days are zero-height
+            // bars, which recharts renders without a path.
+            await expect(drawer.locator('.recharts-bar-rectangle path').first()).toBeVisible()
+            expect(await drawer.locator('.recharts-bar-rectangle path').count()).toBeGreaterThanOrEqual(2)
             await page.keyboard.press('Escape')
             await expect(drawer).toBeHidden()
 

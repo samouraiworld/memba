@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useFocusTrap } from "../../hooks/useFocusTrap"
 import { useRealmUsageDetail } from "../../hooks/useRealmUsage"
-import { type RealmUsageDetail, type RealmUsagePeriod } from "../../lib/realmUsage"
+import { fillRealmUsageSeries, type RealmUsageDetail, type RealmUsagePeriod } from "../../lib/realmUsage"
 import {
     formatBucket,
     formatBytesDelta,
@@ -99,7 +99,7 @@ export function RealmUsageDrawer({ path, period, onClose, onShorterPeriod }: Rea
 function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
     const [metric, setMetric] = useState<SeriesMetric>("calls")
     const t = detail.totals
-    const data = useMemo(() => detail.series.map(p => ({
+    const data = useMemo(() => fillRealmUsageSeries(detail).map(p => ({
         label: formatBucket(p.bucket, detail.series_bucket),
         succeeded: p.calls - p.calls_failed,
         failed: p.calls_failed,
@@ -133,12 +133,12 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
                         ))}
                     </div>
                 </div>
-                {data.length === 0 ? (
+                {detail.series.length === 0 ? (
                     <p className="usage-muted">No activity in this period.</p>
                 ) : (
                     <div className="usage-chart" data-testid="usage-series-chart">
                         <ResponsiveContainer width="100%" height={200}>
-                            <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }}>
+                            <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} maxBarSize={40}>
                                 <CartesianGrid stroke="var(--color-border)" vertical={false} />
                                 <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={12} />
                                 <YAxis tick={AXIS_TICK} width={48} tickFormatter={(v: number) => metric === "storage" ? formatBytesDelta(v) : formatCount(v)} />
@@ -146,15 +146,11 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
                                     contentStyle={{ background: "var(--color-bg-card)", border: "1px solid var(--color-border)", borderRadius: 6, fontSize: "var(--pro-caption, 11px)" }}
                                     formatter={(v: number) => metric === "storage" ? formatBytesDelta(v) : metric === "fees" ? `${v} GNOT` : formatCount(v)}
                                 />
-                                {metric === "calls" ? (
-                                    <>
-                                        <Legend wrapperStyle={{ fontSize: "var(--pro-caption, 10px)" }} />
-                                        <Bar dataKey="succeeded" name="Succeeded" stackId="calls" fill="var(--color-info)" />
-                                        <Bar dataKey="failed" name="Failed" stackId="calls" fill="var(--color-danger)" />
-                                    </>
-                                ) : (
-                                    <Bar dataKey={metric} name={METRICS.find(m => m.key === metric)?.label} fill="var(--color-info)" />
-                                )}
+                                {/* Direct children only: recharts does not look inside fragments. */}
+                                {metric === "calls" && <Legend wrapperStyle={{ fontSize: "var(--pro-caption, 10px)" }} />}
+                                {metric === "calls" && <Bar dataKey="succeeded" name="Succeeded" stackId="calls" fill="var(--color-info)" />}
+                                {metric === "calls" && <Bar dataKey="failed" name="Failed" stackId="calls" fill="var(--color-danger)" />}
+                                {metric !== "calls" && <Bar dataKey={metric} name={METRICS.find(m => m.key === metric)?.label} fill="var(--color-info)" />}
                             </BarChart>
                         </ResponsiveContainer>
                     </div>
