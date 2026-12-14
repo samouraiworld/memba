@@ -37,6 +37,7 @@ export const ROUTE_META: RouteMetaEntry[] = [
     { pattern: /^\/directory(\/|$)/, title: "Directory — Memba", description: "The gno.land organization hub: packages, DAOs, realms, tokens, and users — with on-chain source for every realm." },
     { pattern: /^\/validators\/hacker$/, title: "Validators (Hacker view) — Memba", description: "Live gno.land consensus telemetry: block heatmap, peer topology, and validator signatures in real time." },
     { pattern: /^\/validators(\/|$)/, title: "Validators — Memba", description: "The gno.land validator set: voting power, uptime, participation, and community reviews." },
+    { pattern: /^\/usage(\/|$)/, title: "Usage — Memba", description: "Chain and realm activity on gno.land: transactions, gas, fees, storage growth, top realms, and new packages." },
     { pattern: /^\/marketplace(\/|$)/, title: "Marketplace — Memba", description: "The Gno marketplace: NFTs, tokens, and services with on-chain fees flowing to the Memba DAO." },
     { pattern: /^\/nft(\/|$)/, title: "NFT — Memba", description: "Mint, collect, and trade NFTs on gno.land — launchpad, collections, and marketplace." },
     { pattern: /^\/quests(\/|$)/, title: "GnoBuilders Quests — Memba", description: "Earn on-chain XP and badges by building on gno.land — quests, ranks, and the GnoBuilders leaderboard." },

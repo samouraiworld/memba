@@ -20,6 +20,12 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Usage page: chain and realm activity (2026-12-14)
+
+- New page `/:network/usage`, in the sidebar under Explore (and under Network in the professional sidebar), showing chain and realm activity counted by gnomonitoring: transactions, failure rate, gas, fees, storage growth and active realms over 24 hours, 7 days or 30 days.
+- Top realms table sortable by calls, failures, callers, gas, fees and storage; a realm drawer with a per-hour or per-day chart, top functions and top error kinds; the list of new packages with their status.
+- Reads the public gnomonitoring realm usage API from the browser (`/api/realms/summary`, `top`, `realm`, `packages`) with a long cache and no polling. Partial coverage shows the date the data starts instead of zeros; estimated gas and missing failure rates are labelled; a network the server does not count shows a "not available" state; a busy server offers a retry; a period beyond the server's retention offers 7 days.
+
 ### Backend SQLite recovery and security updates (2026-12-14)
 
 - Startup quarantines corrupt SQLite files and atomically promotes a replica only after checking its integrity and core tables. An empty first boot requires explicit opt-in and a successful replica lookup. After quarantine, every retry requires a valid replica.

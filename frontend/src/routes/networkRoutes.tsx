@@ -66,6 +66,7 @@ const PointsPage = lazy(() => import("../pages/PointsPage"))
 // CRITICAL: /validators/hacker must be declared before /validators/:address,
 // otherwise React Router will match the literal string "hacker" as an :address param.
 const Validators = lazy(() => import("../pages/Validators"))
+const Usage = lazy(() => import("../pages/Usage"))
 const ValidatorsHacker = lazy(() => import("../pages/ValidatorsHacker"))
 const ValidatorProfile = lazy(() => import("../pages/ValidatorProfile"))
 
@@ -228,6 +229,9 @@ export function networkRouteChildren() {
       <Route path="apps/review" element={<AppStoreGate><Suspense fallback={<PageLoader />}><AppCurator /></Suspense></AppStoreGate>} />
       <Route path="apps/my-submissions" element={<AppStoreGate><Suspense fallback={<PageLoader />}><PublisherConsole /></Suspense></AppStoreGate>} />
       <Route path="apps/*" element={<AppStoreGate><Suspense fallback={<PageLoader />}><AppStore /></Suspense></AppStoreGate>} />
+
+      {/* Usage: chain and realm activity from gnomonitoring (realm usage API) */}
+      <Route path="usage" element={<Suspense fallback={<PageLoader />}><Usage /></Suspense>} />
 
       {/* Validators suite (v2.14) — order: /validators, /validators/hacker, /validators/:address */}
       <Route path="validators" element={<Suspense fallback={<PageLoader />}><Validators /></Suspense>} />
