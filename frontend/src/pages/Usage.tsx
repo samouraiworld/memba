@@ -24,6 +24,7 @@ import {
     coverageNeverEnabled,
     isRealmUsagePeriod,
     isRealmUsageSort,
+    shorterRealmUsagePeriod,
     type RealmUsagePackages,
     type RealmUsagePeriod,
     type RealmUsageSort,
@@ -62,7 +63,8 @@ export function Usage() {
     const ready = summary.isSuccess && !unavailable
     const top = useRealmUsageTop(period, sort, ready)
     const packages = useRealmUsagePackages(ready)
-    const toSevenDays = useCallback(() => setParam("period", "7d"), [setParam])
+    const shorter = shorterRealmUsagePeriod(period)
+    const shorterPeriod = shorter ? { label: PERIOD_LABELS[shorter], select: () => setParam("period", shorter) } : null
 
     return (
         <div className="usage-page animate-fade-in" data-testid="usage-page">
@@ -87,7 +89,7 @@ export function Usage() {
             ) : summary.isPending ? (
                 <p className="usage-muted" role="status">Loading usage…</p>
             ) : summary.isError ? (
-                <UsageError error={summary.error} onRetry={() => void summary.refetch()} onShorterPeriod={toSevenDays} />
+                <UsageError error={summary.error} onRetry={() => void summary.refetch()} shorterPeriod={shorterPeriod} />
             ) : (
                 <>
                     <CoverageNotes coverage={summary.data.coverage} period={period} />
@@ -98,7 +100,7 @@ export function Usage() {
                         {top.isPending ? (
                             <p className="usage-muted" role="status">Loading top realms…</p>
                         ) : top.isError ? (
-                            <UsageError error={top.error} onRetry={() => void top.refetch()} onShorterPeriod={toSevenDays} what="Top realms" />
+                            <UsageError error={top.error} onRetry={() => void top.refetch()} shorterPeriod={shorterPeriod} what="Top realms" />
                         ) : (
                             <TopRealmsTable top={top.data} sort={sort} onSort={s => setParam("sort", s)} onOpen={p => setParam("realm", p)} />
                         )}
@@ -118,7 +120,7 @@ export function Usage() {
             )}
 
             {realm && !unavailable && (
-                <RealmUsageDrawer path={realm} period={period} onClose={() => setParam("realm", null)} onShorterPeriod={toSevenDays} />
+                <RealmUsageDrawer path={realm} period={period} onClose={() => setParam("realm", null)} shorterPeriod={shorterPeriod} />
             )}
         </div>
     )

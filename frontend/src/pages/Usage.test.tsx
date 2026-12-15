@@ -238,4 +238,75 @@ describe("Usage page: failures", () => {
         expect(lastSearch).toContain("period=7d")
         expect(requests("/api/realms/summary").filter(u => u.searchParams.get("period") === "30d")).toHaveLength(1)
     })
+
+    it("offers 24 hours when 7 days is refused for retention", async () => {
+        serve({
+            ...OK,
+            "/api/realms/summary": u => u.searchParams.get("period") === "24h"
+                ? jsonResponse(summary())
+                : textResponse("period 7d is longer than the realm usage data retention (3 days)", 400),
+        })
+        mount("/usage?period=7d")
+        const state = await screen.findByTestId("usage-state-retention")
+        fireEvent.click(within(state).getByRole("button", { name: "Show the last 24 hours" }))
+        expect(await screen.findByTestId("usage-top-table")).toBeInTheDocument()
+        expect(lastSearch).toContain("period=24h")
+    })
+
+    it("offers no shorter period when 24 hours is refused for retention", async () => {
+        serve({ ...OK, "/api/realms/summary": () => textResponse("period 24h is longer than the realm usage data retention (0 days)", 400) })
+        mount("/usage?period=24h")
+        const state = await screen.findByTestId("usage-state-retention")
+        expect(within(state).queryByRole("button")).not.toBeInTheDocument()
+        expect(state).toHaveTextContent("No shorter period is available.")
+    })
+
+    it("shows a retry state for a malformed 200 instead of crashing", async () => {
+        let body: unknown = {}
+        serve({ ...OK, "/api/realms/summary": () => jsonResponse(body) })
+        mount()
+        const state = await screen.findByTestId("usage-state-invalid")
+        expect(state).toHaveTextContent("unexpected answer")
+        body = summary()
+        fireEvent.click(within(state).getByRole("button", { name: "Retry" }))
+        expect(await screen.findByTestId("usage-top-table")).toBeInTheDocument()
+    })
+})
+
+describe("Usage page: realm drawer", () => {
+    it("renders in a portal on the body, outside the animated page wrapper", async () => {
+        serve(OK)
+        const { container } = mount("/usage?realm=gno.land/r/demo/boards")
+        const drawer = await screen.findByTestId("usage-drawer")
+        expect(container.contains(drawer)).toBe(false)
+        expect(drawer.closest(".animate-fade-in")).toBeNull()
+        expect(document.body.contains(drawer)).toBe(true)
+    })
+
+    it("stays inside the Memba OS window page when there is one", async () => {
+        serve(OK)
+        const host = document.createElement("div")
+        host.className = "os-classic"
+        document.body.appendChild(host)
+        const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+        render(
+            <MemoryRouter initialEntries={["/usage?realm=gno.land/r/demo/boards"]}>
+                <QueryClientProvider client={client}><Usage /></QueryClientProvider>
+            </MemoryRouter>,
+            { container: host.appendChild(document.createElement("div")) },
+        )
+        const drawer = await screen.findByTestId("usage-drawer")
+        expect(drawer.closest(".os-classic")).toBe(host)
+        expect(drawer.closest(".animate-fade-in")).toBeNull()
+        cleanup()
+        host.remove()
+    })
+
+    it("says a day is not rolled up yet instead of no activity", async () => {
+        serve({ ...OK, "/api/realms/realm": () => jsonResponse(detail({ series: [], coverage: coverage({ unrolled_days: ["2026-12-14"] }) })) })
+        mount("/usage?realm=gno.land/r/demo/boards")
+        const pending = await screen.findByTestId("usage-series-pending")
+        expect(pending).toHaveTextContent("2026-12-14")
+        expect(screen.queryByText("No activity in this period.")).not.toBeInTheDocument()
+    })
 })

@@ -173,4 +173,27 @@ test.describe('Usage page', () => {
         await expect(page.getByTestId('usage-top-table')).toBeVisible()
         await expect(page).toHaveURL(/period=7d/)
     })
+
+    test('keeps the realm drawer pinned to the viewport when the page is scrolled', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 480 })
+        await bootOffline(page, 'gnoland-1')
+        await stubRealmUsage(page, 'gnoland-1')
+        await page.goto('/mainnet/usage')
+        const link = page.getByRole('button', { name: 'gno.land/r/gnoland/users' })
+        await expect(link).toBeVisible({ timeout: 20_000 })
+        await page.getByTestId('usage-packages').scrollIntoViewIfNeeded()
+        // The page wrapper's fade-in leaves a transform on it while it runs (and for
+        // good with fill-mode "both" where the browser keeps it): a transformed
+        // ancestor would make the fixed drawer scroll with the page. Pin one on.
+        await page.getByTestId('usage-page').evaluate(el => { el.style.transform = 'translateY(0)' })
+        await link.click()
+        const drawer = page.getByTestId('usage-drawer')
+        await expect(drawer).toContainText('CreateThread')
+        // Wait for the slide-in to end, then check the panel covers the viewport height.
+        await drawer.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
+        const box = await drawer.boundingBox()
+        expect(box).not.toBeNull()
+        expect(Math.round(box!.y)).toBe(0)
+        expect(Math.round(box!.y + box!.height)).toBe(480)
+    })
 })

@@ -29,9 +29,10 @@ import {
     fillRealmUsageSeries,
     isRealmUsagePeriod,
     isRealmUsageSort,
+    shorterRealmUsagePeriod,
     shouldRetryRealmUsage,
 } from "./realmUsage"
-import { coverage, detail, jsonResponse, summary, textResponse, FIRST_ENABLED } from "../test/realmUsageFixtures"
+import { coverage, detail, jsonResponse, packages, summary, textResponse, top, FIRST_ENABLED } from "../test/realmUsageFixtures"
 
 const fetchMock = vi.fn()
 
@@ -68,7 +69,7 @@ describe("realm usage requests", () => {
     })
 
     it("passes sort and limit to /api/realms/top", async () => {
-        fetchMock.mockResolvedValue(jsonResponse({ realms: [] }))
+        fetchMock.mockResolvedValue(jsonResponse(top()))
         await fetchRealmUsageTop("7d", "storage")
         const url = requestedUrl()
         expect(url.pathname).toBe("/api/realms/top")
@@ -77,7 +78,7 @@ describe("realm usage requests", () => {
     })
 
     it("passes the realm path to /api/realms/realm", async () => {
-        fetchMock.mockResolvedValue(jsonResponse({}))
+        fetchMock.mockResolvedValue(jsonResponse(detail()))
         await fetchRealmUsageDetail("gno.land/r/demo/boards", "30d")
         const url = requestedUrl()
         expect(url.pathname).toBe("/api/realms/realm")
@@ -86,7 +87,7 @@ describe("realm usage requests", () => {
     })
 
     it("asks /api/realms/packages for a limit and no period", async () => {
-        fetchMock.mockResolvedValue(jsonResponse({ packages: [] }))
+        fetchMock.mockResolvedValue(jsonResponse(packages()))
         await fetchRealmUsagePackages()
         const url = requestedUrl()
         expect(url.pathname).toBe("/api/realms/packages")
@@ -95,7 +96,8 @@ describe("realm usage requests", () => {
     })
 
     it("never calls the admin callers route", async () => {
-        fetchMock.mockImplementation(async () => jsonResponse({}))
+        const bodies: Record<string, unknown> = { summary: summary(), top: top(), realm: detail(), packages: packages() }
+        fetchMock.mockImplementation(async (u: string) => jsonResponse(bodies[new URL(u).pathname.split("/").pop() ?? ""]))
         await Promise.all([
             fetchRealmUsageSummary("7d"), fetchRealmUsageTop("7d", "calls"),
             fetchRealmUsageDetail("gno.land/r/x", "7d"), fetchRealmUsagePackages(),
@@ -201,5 +203,79 @@ describe("fillRealmUsageSeries", () => {
             series: [point("2026-12-14T12:00:00Z", 2)],
         })
         expect(fillRealmUsageSeries(d).map(p => p.bucket.slice(11, 13))).toEqual(["10", "11", "12", "13"])
+    })
+})
+
+describe("fillRealmUsageSeries: days not rolled up yet", () => {
+    const point = (bucket: string, calls: number) => ({ bucket, calls, calls_failed: 0, gas_used: 0, gas_estimated: 0, fees_ugnot: 0, storage_bytes_delta: 0 })
+
+    it("marks an unrolled day pending instead of filling it with zeros", () => {
+        const d = detail({
+            from: "2026-12-07T00:00:00Z", to: "2026-12-10T15:00:00Z",
+            coverage: coverage({ first_enabled_at: "2026-11-01T00:00:00Z", unrolled_days: ["2026-12-10"] }),
+            series: [point("2026-12-07T00:00:00Z", 5)],
+        })
+        const out = fillRealmUsageSeries(d)
+        expect(out.map(p => [p.bucket.slice(0, 10), p.pending ?? false])).toEqual([
+            ["2026-12-07", false], ["2026-12-08", false], ["2026-12-09", false], ["2026-12-10", true],
+        ])
+    })
+
+    it("ignores unrolled days for an hourly series", () => {
+        const d = detail({
+            period: "24h", series_bucket: "hour", from: "2026-12-14T10:30:00Z", to: "2026-12-14T12:30:00Z",
+            coverage: coverage({ unrolled_days: ["2026-12-14"] }),
+            series: [],
+        })
+        expect(fillRealmUsageSeries(d).some(p => p.pending)).toBe(false)
+    })
+})
+
+describe("shorterRealmUsagePeriod", () => {
+    it("steps down one period and stops at 24h", () => {
+        expect(shorterRealmUsagePeriod("30d")).toBe("7d")
+        expect(shorterRealmUsagePeriod("7d")).toBe("24h")
+        expect(shorterRealmUsagePeriod("24h")).toBeNull()
+    })
+})
+
+describe("malformed 200 responses", () => {
+    const cases: [string, () => Promise<unknown>, unknown][] = [
+        ["summary {}", () => fetchRealmUsageSummary("7d"), {}],
+        ["summary null", () => fetchRealmUsageSummary("7d"), null],
+        ["summary without coverage", () => fetchRealmUsageSummary("7d"), { ...summary(), coverage: undefined }],
+        ["summary with a string count", () => fetchRealmUsageSummary("7d"), { ...summary(), active_realms: "12" }],
+        ["top without realms", () => fetchRealmUsageTop("7d", "calls"), { ...top(), realms: null }],
+        ["realm with a bad bucket kind", () => fetchRealmUsageDetail("gno.land/r/demo/boards", "7d"), { ...detail(), series_bucket: "week" }],
+        ["realm without error kinds", () => fetchRealmUsageDetail("gno.land/r/demo/boards", "7d"), { ...detail(), top_error_kinds: null }],
+        ["packages as an array", () => fetchRealmUsagePackages(), []],
+        ["packages without coverage", () => fetchRealmUsagePackages(), { ...packages(), coverage: null }],
+        ["realm with a null function", () => fetchRealmUsageDetail("gno.land/r/demo/boards", "7d"), { ...detail(), top_functions: [null] }],
+        ["realm with a null error kind", () => fetchRealmUsageDetail("gno.land/r/demo/boards", "7d"), { ...detail(), top_error_kinds: { ...detail().top_error_kinds, kinds: [null] } }],
+        ["realm with a point missing fees", () => fetchRealmUsageDetail("gno.land/r/demo/boards", "7d"), { ...detail(), series: [{ bucket: "2026-12-12T00:00:00Z", calls: 1 }] }],
+        ["summary with a string coverage flag", () => fetchRealmUsageSummary("7d"), { ...summary(), coverage: { ...coverage(), starts_after_window: "false" } }],
+        ["summary with a string gas estimate flag", () => fetchRealmUsageSummary("7d"), { ...summary(), totals: { ...summary().totals, gas_is_estimated: "false" } }],
+        ["summary without a transaction failure rate", () => fetchRealmUsageSummary("7d"), { ...summary(), transactions: { ...summary().transactions, tx_failure_rate: undefined } }],
+        ["summary with an unknown period", () => fetchRealmUsageSummary("7d"), { ...summary(), period: "1y" }],
+        ["a package missing file_count and its height", () => fetchRealmUsagePackages(), { ...packages(), packages: [{ pkg_path: "gno.land/r/a", kind: "realm", status: "submitted" }] }],
+    ]
+    for (const [name, call, body] of cases) {
+        it(`rejects ${name} as invalid`, async () => {
+            fetchMock.mockResolvedValue(jsonResponse(body))
+            const err = await failureOf(call())
+            expect(err.kind).toBe("invalid")
+            expect(shouldRetryRealmUsage(0, err)).toBe(true)
+        })
+    }
+
+    it("accepts the well-formed fixtures", async () => {
+        fetchMock.mockResolvedValueOnce(jsonResponse(summary()))
+        await expect(fetchRealmUsageSummary("7d")).resolves.toMatchObject({ active_realms: 12 })
+        fetchMock.mockResolvedValueOnce(jsonResponse(top()))
+        await expect(fetchRealmUsageTop("7d", "calls")).resolves.toHaveProperty("realms")
+        fetchMock.mockResolvedValueOnce(jsonResponse(detail()))
+        await expect(fetchRealmUsageDetail("gno.land/r/demo/boards", "7d")).resolves.toHaveProperty("series")
+        fetchMock.mockResolvedValueOnce(jsonResponse(packages()))
+        await expect(fetchRealmUsagePackages()).resolves.toHaveProperty("packages")
     })
 })

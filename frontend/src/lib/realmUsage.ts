@@ -27,6 +27,12 @@ export const DEFAULT_REALM_USAGE_PERIOD: RealmUsagePeriod = "7d"
 export const REALM_USAGE_SORTS = ["calls", "gas", "fees", "callers", "storage", "failures"] as const
 export type RealmUsageSort = (typeof REALM_USAGE_SORTS)[number]
 
+/** The next shorter period, offered when the server refuses a period for retention; null for the shortest. */
+export function shorterRealmUsagePeriod(p: RealmUsagePeriod): RealmUsagePeriod | null {
+    const i = REALM_USAGE_PERIODS.indexOf(p)
+    return i > 0 ? REALM_USAGE_PERIODS[i - 1] : null
+}
+
 export function isRealmUsagePeriod(v: string | null | undefined): v is RealmUsagePeriod {
     return !!v && (REALM_USAGE_PERIODS as readonly string[]).includes(v)
 }
@@ -115,6 +121,8 @@ export interface RealmUsagePoint {
     gas_estimated: number
     fees_ugnot: number
     storage_bytes_delta: number
+    /** Set by fillRealmUsageSeries on a day not rolled up yet: its figures are unknown, not zero. */
+    pending?: true
 }
 
 export interface RealmUsageDetail extends RealmUsageWindow {
@@ -155,8 +163,9 @@ export interface RealmUsagePackages {
  * bad-request: any other 400 (a client bug, not retried).
  * busy:        503, the server is saturated or the query timed out.
  * network:     no answer (offline, CORS, timeout) or another status.
+ * invalid:     a 200 whose body does not have the expected shape.
  */
-export type RealmUsageErrorKind = "unavailable" | "retention" | "bad-request" | "busy" | "network"
+export type RealmUsageErrorKind = "unavailable" | "retention" | "bad-request" | "busy" | "network" | "invalid"
 
 export class RealmUsageError extends Error {
     readonly kind: RealmUsageErrorKind
@@ -193,17 +202,97 @@ function unwrap<T>(result: MonitoringResult<T>): T {
     throw new RealmUsageError(classifyRealmUsageFailure(result.status, result.message), result.status, result.message)
 }
 
-async function realmUsageGet<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
+// ── Response checks ─────────────────────────────────────────────────────
+// A 200 is checked before the page reads it: a proxy error page, an empty
+// object or a server change must show an error state, not crash a render.
+
+type Json = Record<string, unknown>
+
+const isObject = (v: unknown): v is Json => typeof v === "object" && v !== null && !Array.isArray(v)
+const isArray = (v: unknown): v is unknown[] => Array.isArray(v)
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v)
+const isStringArray = (v: unknown): v is string[] => isArray(v) && v.every(x => typeof x === "string")
+const isBool = (v: unknown): v is boolean => typeof v === "boolean"
+const isString = (v: unknown): v is string => typeof v === "string"
+/** A nullable field: null or a value of the given kind. */
+const orNull = (check: (v: unknown) => boolean) => (v: unknown) => v === null || check(v)
+const isStringOrNull = orNull(isString)
+const isNumberOrNull = orNull(isNumber)
+/** Every check passes on the object's own fields. */
+const hasFields = (v: unknown, checks: Record<string, (x: unknown) => boolean>): v is Json =>
+    isObject(v) && Object.entries(checks).every(([k, check]) => check(v[k]))
+const isRows = (v: unknown, checks: Record<string, (x: unknown) => boolean>) => isArray(v) && v.every(r => hasFields(r, checks))
+
+// Every field the page reads is checked: a wrong type would show a misleading
+// figure (a truthy "false", NaN) rather than the retry state.
+const COVERAGE = {
+    enabled: isBool, first_enabled_at: isStringOrNull, disabled_at: (v: unknown) => v === undefined || isStringOrNull(v),
+    starts_after_window: isBool, ends_before_window: isBool, partial_days: isStringArray, unrolled_days: isStringArray,
+    daily_as_of: isStringOrNull, pending_heights: isNumber,
+}
+const TOTALS = {
+    calls: isNumber, calls_failed: isNumber, failure_rate: isNumberOrNull, distinct_callers: isNumber,
+    gas_used: isNumber, gas_estimated: isNumber, gas_is_estimated: isBool, fees_ugnot: isNumber, storage_bytes_delta: isNumber,
+}
+const WINDOW = {
+    period: (v: unknown) => isRealmUsagePeriod(v as string), from: isString, to: isString,
+    coverage: (v: unknown) => hasFields(v, COVERAGE),
+}
+const RAW_SECTION = { since: isString, retention_limited: isBool }
+
+export function isRealmUsageSummary(v: unknown): v is RealmUsageSummary {
+    return hasFields(v, {
+        ...WINDOW, totals: t => hasFields(t, TOTALS), active_realms: isNumber,
+        transactions: t => hasFields(t, { ...RAW_SECTION, txs: isNumber, txs_failed: isNumber, tx_failure_rate: isNumberOrNull }),
+    })
+}
+
+export function isRealmUsageTop(v: unknown): v is RealmUsageTop {
+    return hasFields(v, { ...WINDOW, realms: r => isRows(r, { ...TOTALS, pkg_path: isString }) })
+}
+
+export function isRealmUsageDetail(v: unknown): v is RealmUsageDetail {
+    return hasFields(v, {
+        ...WINDOW,
+        totals: t => hasFields(t, TOTALS),
+        series_bucket: b => b === "hour" || b === "day",
+        series: s => isRows(s, {
+            bucket: isString, calls: isNumber, calls_failed: isNumber, gas_used: isNumber, gas_estimated: isNumber,
+            fees_ugnot: isNumber, storage_bytes_delta: isNumber,
+        }),
+        top_functions: f => isRows(f, { func: isString, calls: isNumber, failures: isNumber }),
+        top_error_kinds: e => hasFields(e, { ...RAW_SECTION, kinds: k => isRows(k, { error_kind: isString, count: isNumber }) }),
+    })
+}
+
+export function isRealmUsagePackages(v: unknown): v is RealmUsagePackages {
+    return hasFields(v, {
+        coverage: c => hasFields(c, COVERAGE),
+        packages: p => isRows(p, {
+            pkg_path: isString, kind: isString, status: isString, file_count: isNumber,
+            submitted_height: isNumberOrNull, enabled_height: isNumberOrNull, rejected_height: isNumberOrNull,
+        }),
+    })
+}
+
+async function realmUsageGet<T>(
+    path: string,
+    params: Record<string, string>,
+    isValid: (v: unknown) => v is T,
+    signal?: AbortSignal,
+): Promise<T> {
     // A 400 here is an expected state (a chain without realm usage, a period
     // beyond retention), not a misconfiguration: no Sentry warning.
-    const result = await monitoringFetchResult<T>(path, { chain: GNO_MONITORING_CHAIN, ...params }, signal, { warnOnRejection: false })
-    return unwrap(result)
+    const result = await monitoringFetchResult<unknown>(path, { chain: GNO_MONITORING_CHAIN, ...params }, signal, { warnOnRejection: false })
+    const data = unwrap(result)
+    if (!isValid(data)) throw new RealmUsageError("invalid", 200, `unexpected response from ${path}`)
+    return data
 }
 
 // ── Fetchers (throw RealmUsageError on failure) ─────────────────────────
 
 export function fetchRealmUsageSummary(period: RealmUsagePeriod, signal?: AbortSignal): Promise<RealmUsageSummary> {
-    return realmUsageGet("/api/realms/summary", { period }, signal)
+    return realmUsageGet("/api/realms/summary", { period }, isRealmUsageSummary, signal)
 }
 
 export function fetchRealmUsageTop(
@@ -212,15 +301,15 @@ export function fetchRealmUsageTop(
     limit = 20,
     signal?: AbortSignal,
 ): Promise<RealmUsageTop> {
-    return realmUsageGet("/api/realms/top", { period, sort, limit: String(limit) }, signal)
+    return realmUsageGet("/api/realms/top", { period, sort, limit: String(limit) }, isRealmUsageTop, signal)
 }
 
 export function fetchRealmUsageDetail(path: string, period: RealmUsagePeriod, signal?: AbortSignal): Promise<RealmUsageDetail> {
-    return realmUsageGet("/api/realms/realm", { period, path }, signal)
+    return realmUsageGet("/api/realms/realm", { period, path }, isRealmUsageDetail, signal)
 }
 
 export function fetchRealmUsagePackages(limit = 20, signal?: AbortSignal): Promise<RealmUsagePackages> {
-    return realmUsageGet("/api/realms/packages", { limit: String(limit) }, signal)
+    return realmUsageGet("/api/realms/packages", { limit: String(limit) }, isRealmUsagePackages, signal)
 }
 
 // ── Coverage ────────────────────────────────────────────────────────────
@@ -233,7 +322,9 @@ const MAX_FILLED_BUCKETS = 1000
  * put back as zeros, so quiet hours or days show as gaps in the chart instead
  * of the active buckets drawn side by side. Only buckets inside the counted
  * part of the window get a zero: before counting started or after it stopped,
- * nothing was counted, which is not the same as no activity.
+ * nothing was counted, which is not the same as no activity. A day listed in
+ * coverage.unrolled_days is not rolled up yet: it gets a point marked pending
+ * (unknown figures), never a zero.
  */
 export function fillRealmUsageSeries(d: RealmUsageDetail): RealmUsagePoint[] {
     const step = BUCKET_MS[d.series_bucket]
@@ -249,13 +340,16 @@ export function fillRealmUsageSeries(d: RealmUsageDetail): RealmUsagePoint[] {
     const from = Math.floor(start / step) * step
     if ((end - from) / step > MAX_FILLED_BUCKETS) return d.series
 
+    const unrolled = new Set(d.series_bucket === "day" ? d.coverage.unrolled_days : [])
     const byTime = new Map<number, RealmUsagePoint>()
     for (const p of d.series) byTime.set(time(p.bucket), p)
     for (let t = from; t <= end; t += step) {
         if (!byTime.has(t)) {
+            const bucket = new Date(t).toISOString()
             byTime.set(t, {
-                bucket: new Date(t).toISOString(),
+                bucket,
                 calls: 0, calls_failed: 0, gas_used: 0, gas_estimated: 0, fees_ugnot: 0, storage_bytes_delta: 0,
+                ...(unrolled.has(bucket.slice(0, 10)) ? { pending: true as const } : {}),
             })
         }
     }
