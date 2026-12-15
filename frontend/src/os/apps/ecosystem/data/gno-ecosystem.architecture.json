@@ -997,5 +997,91 @@
       "label": "DEX liquidity & router realms",
       "layer": "apps-memba"
     }
+  ],
+  "communityDapps": [
+    {
+      "id": "boards",
+      "name": "Boards",
+      "category": "Community",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/gnoland/boards2/v0",
+      "appUrl": "https://gno.land/r/gnoland/boards2/v0",
+      "realmUrl": "https://gno.land/r/gnoland/boards2/v0",
+      "checkedAt": "2026-12-15",
+      "description": "On-chain community discussion boards and governance threads on gno.land."
+    },
+    {
+      "id": "gno-blog",
+      "name": "Gno.land Blog",
+      "category": "Community",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/gnoland/blog",
+      "appUrl": "https://gno.land/r/gnoland/blog",
+      "realmUrl": "https://gno.land/r/gnoland/blog",
+      "checkedAt": "2026-12-15",
+      "description": "Official on-chain publishing realm for Gno.land release and protocol posts."
+    },
+    {
+      "id": "gnops-valopers",
+      "name": "Gnops Valopers",
+      "category": "Validators",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/gnops/valopers",
+      "appUrl": "https://gno.land/r/gnops/valopers",
+      "realmUrl": "https://gno.land/r/gnops/valopers",
+      "checkedAt": "2026-12-15",
+      "description": "Public on-chain validator operator registry and profile directory."
+    },
+    {
+      "id": "gnofly",
+      "name": "gnofly",
+      "category": "Games",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0",
+      "appUrl": "https://gnofly.xyz/",
+      "realmUrl": "https://gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0",
+      "checkedAt": "2026-12-15",
+      "description": "Multiplayer plane game on gno.land backed by an on-chain game realm."
+    },
+    {
+      "id": "kourt",
+      "name": "Kourt",
+      "category": "Community",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt",
+      "appUrl": "https://kourt.xyz/",
+      "realmUrl": "https://gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt",
+      "checkedAt": "2026-12-15",
+      "description": "On-chain community experience and social realm built for gno.land."
+    },
+    {
+      "id": "bubble-rumble",
+      "name": "Bubble Rumble",
+      "category": "Games",
+      "network": "Mainnet",
+      "isTestnet": false,
+      "realmPath": "gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5",
+      "appUrl": "https://bubblerumble.net/",
+      "realmUrl": "https://gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5",
+      "checkedAt": "2026-12-15",
+      "description": "Community arcade game with verified on-chain gameplay state on gno.land."
+    },
+    {
+      "id": "gnogolf",
+      "name": "Gnogolf",
+      "category": "Games",
+      "network": "Onyx",
+      "isTestnet": true,
+      "realmPath": "onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2",
+      "appUrl": "https://gnogolf.xyz/",
+      "realmUrl": "https://onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2",
+      "checkedAt": "2026-12-15",
+      "description": "3D mini-golf game with on-chain shot physics and leaderboards on the Onyx testnet."
+    }
   ]
 }

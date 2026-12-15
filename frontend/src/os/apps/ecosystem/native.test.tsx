@@ -108,17 +108,31 @@ describe("Memba OS Ecosystem App", () => {
         const lowestCoreBottom = Math.max(...gnoLayout.zones.map((z) => z.y + z.h))
         expect(gnoLayout.communityZone!.y - lowestCoreBottom).toBeGreaterThanOrEqual(48)
 
-        // Verified on-chain community dApps appear with their realm path
-        expect(strip.textContent).toContain("GnoSwap")
-        expect(strip.textContent).toContain("gno.land/r/gnoswap/router")
+        // All 7 verified on-chain community dApps appear with their realm path (GnoSwap excluded to avoid top-zone duplicate)
+        expect(strip.querySelectorAll(".os-eco-community-card").length).toBe(7)
+        const fixtureDapps = (gnoData as ArchifyModel).communityDapps ?? []
+        expect(fixtureDapps.length).toBe(7)
+        const gnogolfFixture = fixtureDapps.find((d) => d.id === "gnogolf")
+        expect(gnogolfFixture?.isTestnet).toBe(true)
         expect(strip.textContent).toContain("Boards")
+        expect(strip.textContent).toContain("gno.land/r/gnoland/boards2/v0")
+        expect(strip.textContent).toContain("Gno.land Blog")
+        expect(strip.textContent).toContain("Gnops Valopers")
         expect(strip.textContent).toContain("gnofly")
         expect(strip.textContent).toContain("Kourt")
+        expect(strip.textContent).toContain("Bubble Rumble")
+        expect(strip.textContent).toContain("bubblerumble5")
+        expect(strip.textContent).toContain("Gnogolf")
+        expect(strip.textContent).toContain("nym-alexiscolin000/gnogolf/golf/v2")
+        const gnogolfCard = Array.from(strip.querySelectorAll(".os-eco-community-card")).find((card) =>
+            card.textContent?.includes("Gnogolf"),
+        )
+        expect(gnogolfCard).toBeTruthy()
+        expect(gnogolfCard?.querySelector(".os-eco-community-net")?.textContent).toBe(gnogolfFixture!.network)
 
-        // Unverified off-chain previews and external tools are excluded
+        // GnoSwap (already in Ecosystem zone above) and unverified off-chain previews are excluded
+        expect(strip.textContent).not.toContain("GnoSwap")
         expect(strip.textContent).not.toContain("Akkadia")
-        expect(strip.textContent).not.toContain("Bubble Rumble")
-        expect(strip.textContent).not.toContain("Gnogolf")
         expect(strip.textContent).not.toContain("Adena")
 
         // App Store shortcut opens Memba OS Store

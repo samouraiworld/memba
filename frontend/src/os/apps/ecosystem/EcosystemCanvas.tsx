@@ -7,10 +7,11 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import type { NativeViewProps } from "../../native/types"
 import { CommunityOnChainDapps } from "./CommunityOnChainDapps"
 import type { CanvasLayout, PositionedNode } from "./layout"
-import { edgeMatchesLens, LAYER_TITLES, matchesLens, ownerLabel, shortLabel, type ArchifyEdge } from "./types"
+import { edgeMatchesLens, LAYER_TITLES, matchesLens, ownerLabel, shortLabel, type ArchifyCommunityDapp, type ArchifyEdge } from "./types"
 
 interface Props {
     layout: CanvasLayout
+    communityDapps?: readonly ArchifyCommunityDapp[]
     activeLens: string
     search: string
     selectedId: string | null
@@ -27,6 +28,7 @@ const MAX_ZOOM = 1.5
 
 export function EcosystemCanvas({
     layout,
+    communityDapps,
     activeLens,
     search,
     selectedId,
@@ -270,10 +272,11 @@ export function EcosystemCanvas({
                     </div>
                 )}
 
-                {/* Subordinate In-Canvas Community On-Chain dApps Zone (20% smaller cards) */}
-                {layout.communityZone && (
+                {/* Subordinate In-Canvas Community On-Chain dApps Zone (~22% smaller cards) */}
+                {layout.communityZone && communityDapps && communityDapps.length > 0 && (
                     <CommunityOnChainDapps
                         zone={layout.communityZone}
+                        dapps={communityDapps}
                         search={search}
                         dimmed={activeLens !== "all" && activeLens !== "apps-memba"}
                         onOpenApp={onOpenApp}

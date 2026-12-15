@@ -67,6 +67,19 @@ export interface ArchifyEdge {
     layer: string
 }
 
+export interface ArchifyCommunityDapp {
+    id: string
+    name: string
+    category: string
+    network: string
+    isTestnet?: boolean
+    realmPath: string
+    appUrl: string
+    realmUrl: string
+    checkedAt: string
+    description: string
+}
+
 export interface ArchifyModel {
     schema: string
     meta: {
@@ -79,6 +92,7 @@ export interface ArchifyModel {
     }
     nodes: ArchifyNode[]
     edges: ArchifyEdge[]
+    communityDapps?: ArchifyCommunityDapp[]
 }
 
 export function safeHttpsUrl(raw?: string): string | null {

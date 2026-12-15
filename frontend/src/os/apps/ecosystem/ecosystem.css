@@ -757,9 +757,10 @@
   border: 1px solid var(--os-line);
 }
 
-/* Subordinate in-canvas Community On-Chain dApps zone (~20% smaller cards: 164x62 vs 204x78) */
+/* Subordinate in-canvas Community On-Chain dApps zone (~22% smaller cards: 158x62 vs 204x78) */
 .memba-os .os-eco-community-zone {
   position: absolute;
+  box-sizing: border-box;
   padding: 11px 16px 13px;
   border-radius: 14px;
   border: 1px dashed var(--os-line);
@@ -827,14 +828,13 @@
 }
 
 .memba-os .os-eco-community-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: stretch;
-  gap: 12px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
 }
 
 .memba-os .os-eco-community-card {
-  width: 164px;
+  min-width: 0;
   height: 62px;
   box-sizing: border-box;
   display: flex;
@@ -891,11 +891,29 @@
   text-overflow: ellipsis;
 }
 
+.memba-os .os-eco-community-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
 .memba-os .os-eco-community-links {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   font-size: 11px;
+}
+
+.memba-os .os-eco-community-net {
+  font-size: 9.5px;
+  font-weight: 650;
+  padding: 1px 5px;
+  border-radius: 999px;
+  border: 1px solid var(--os-line);
+  background: var(--os-warn-bg);
+  color: var(--os-warn);
+  flex: none;
 }
 
 .memba-os .os-eco-community-links a {

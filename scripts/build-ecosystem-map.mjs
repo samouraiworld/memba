@@ -31,8 +31,17 @@ const { JSDOM } = frontendRequire("jsdom")
 const createDOMPurify = frontendRequire("dompurify")
 
 const REPO_ID_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}\/[A-Za-z0-9._-]{1,100}$/
+const DAPP_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const REALM_PATH_RE = /^[a-z0-9.-]+\/r\/[a-z0-9_/-]+$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const ALLOWED_CATEGORIES = new Set(["core", "samourai", "gnoverse", "onbloc", "partner", "community"])
 const ALLOWED_STATUSES = new Set(["active", "inactive", "unavailable"])
+const ALLOWED_DAPP_NETWORKS = new Set(["Mainnet", "Onyx"])
+const ALLOWED_DAPP_CATEGORIES = new Set(["Community", "Validators", "Games", "DeFi", "Governance", "Tools"])
+const DAPP_NETWORK_HOST = {
+    Mainnet: "gno.land",
+    Onyx: "onyx.testnets.gno.land",
+}
 // SHA-256 of sorted lowercase public repository IDs from samouraiworld/gnolove@566da75 (60 entries).
 export const PINNED_PUBLIC_ALLOWLIST_SHA256 = "cdb661cf8db6cf6c4312ae778de55ec4cad14f02a6eb09f3884d8384ca7530dc"
 
@@ -121,10 +130,75 @@ export function validateAndFilterSnapshot(snapshot) {
         })
     }
 
+    const seenDapps = new Set()
+    const communityDapps = []
+    for (const dapp of snapshot.communityDapps ?? []) {
+        if (typeof dapp?.id !== "string" || !DAPP_ID_RE.test(dapp.id)) {
+            throw new Error("Invalid community dApp id in snapshot")
+        }
+        if (seenDapps.has(dapp.id)) {
+            throw new Error("Duplicate community dApp id in snapshot")
+        }
+        seenDapps.add(dapp.id)
+        if (typeof dapp.name !== "string" || !dapp.name.trim()) {
+            throw new Error("Community dApp must declare a non-empty name")
+        }
+        if (typeof dapp.category !== "string" || !ALLOWED_DAPP_CATEGORIES.has(dapp.category)) {
+            throw new Error("Invalid community dApp category in snapshot")
+        }
+        if (typeof dapp.network !== "string" || !ALLOWED_DAPP_NETWORKS.has(dapp.network)) {
+            throw new Error("Invalid community dApp network in snapshot")
+        }
+        if (typeof dapp.realmPath !== "string" || !REALM_PATH_RE.test(dapp.realmPath)) {
+            throw new Error("Invalid community dApp realmPath in snapshot")
+        }
+        const expectedHost = DAPP_NETWORK_HOST[dapp.network]
+        if (!dapp.realmPath.startsWith(`${expectedHost}/r/`)) {
+            throw new Error("Community dApp realmPath host does not match declared network")
+        }
+        if (typeof dapp.checkedAt !== "string" || !ISO_DATE_RE.test(dapp.checkedAt)) {
+            throw new Error("Community dApp must declare ISO YYYY-MM-DD checkedAt date")
+        }
+        const [year, month, day] = dapp.checkedAt.split("-").map(Number)
+        const parsedDate = new Date(0)
+        parsedDate.setUTCFullYear(year, month - 1, day)
+        if (
+            parsedDate.getUTCFullYear() !== year ||
+            parsedDate.getUTCMonth() !== month - 1 ||
+            parsedDate.getUTCDate() !== day
+        ) {
+            throw new Error("Community dApp checkedAt must be a valid calendar date")
+        }
+        if (typeof dapp.description !== "string" || !dapp.description.trim()) {
+            throw new Error("Community dApp must declare a non-empty string description")
+        }
+        const appUrl = sanitizeHttpsUrl(dapp.appUrl)
+        const realmUrl = sanitizeHttpsUrl(dapp.realmUrl)
+        if (!appUrl || !realmUrl) {
+            throw new Error("Community dApp must declare valid https appUrl and realmUrl")
+        }
+        if (dapp.realmUrl !== `https://${dapp.realmPath}` || realmUrl !== `https://${dapp.realmPath}`) {
+            throw new Error("Community dApp realmUrl must exactly match https://<realmPath>")
+        }
+        communityDapps.push({
+            id: dapp.id,
+            name: dapp.name.trim().slice(0, 64),
+            category: dapp.category,
+            network: dapp.network,
+            isTestnet: dapp.network !== "Mainnet",
+            realmPath: dapp.realmPath,
+            appUrl,
+            realmUrl,
+            checkedAt: dapp.checkedAt,
+            description: dapp.description.trim().slice(0, 240),
+        })
+    }
+
     return {
         snapshot,
         publicRepos: Array.from(allowlist.values()),
         relations,
+        communityDapps,
     }
 }
 
@@ -161,7 +235,7 @@ function assignLayer(repo) {
 }
 
 export function buildArchitectureModels(validated) {
-    const { snapshot, publicRepos, relations } = validated
+    const { snapshot, publicRepos, relations, communityDapps } = validated
     const gnoModules = snapshot.gnoCore.modules.map((m, idx) => ({
         id: m.id,
         label: m.label,
@@ -214,6 +288,7 @@ export function buildArchitectureModels(validated) {
         },
         nodes: [...gnoModules, ...repoNodes],
         edges: relations,
+        communityDapps,
     }
 
     const membaRealms = (snapshot.membaMainnetRealms ?? []).map((r) => ({
@@ -622,6 +697,25 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier(), mapSlu
         )
         .join("\n")
 
+    const communityDappsHtml = (model.communityDapps ?? []).length > 0
+        ? `<section class="edges-band" aria-label="Community dApps published on-chain">
+  <h2><span>Community dApps (On-Chain · External · Unaudited)</span><span class="count">${model.communityDapps.length}</span></h2>
+  <ul class="edge-list">${model.communityDapps
+      .map((d) => {
+          const appHref = sanitizeHttpsUrl(d.appUrl)
+          const realmHref = sanitizeHttpsUrl(d.realmUrl)
+          const appLink = appHref
+              ? `<a class="src-link" href="${escapeHtml(appHref)}" target="_blank" rel="noopener noreferrer">App ↗</a>`
+              : ""
+          const realmLink = realmHref && realmHref !== appHref
+              ? ` <a class="src-link" href="${escapeHtml(realmHref)}" target="_blank" rel="noopener noreferrer">Realm ↗</a>`
+              : ""
+          return `<li class="edge-row"><strong>${escapeHtml(d.name)}</strong> <span class="badge">${escapeHtml(d.category)} · ${escapeHtml(d.network)}</span> <code>${escapeHtml(d.realmPath)}</code> ${appLink}${realmLink}</li>`
+      })
+      .join("\n")}</ul>
+</section>`
+        : ""
+
     const rawBody = `<div class="shell">
 <header class="topbar">
   <div class="title-group"><h1>${title}</h1><p class="sub">${subtitle}</p></div>
@@ -639,7 +733,7 @@ export function renderStandaloneMapHtml(model, purifier = makePurifier(), mapSlu
 </div>
 <div class="workspace">
   <main id="canvas" class="canvas">${sectionsHtml}
-  <section class="edges-band"><h2><span>Verified Architectural Relations</span><span class="count">${(model.edges ?? []).length}</span></h2><ul class="edge-list">${edgesHtml}</ul></section>
+  <section class="edges-band"><h2><span>Verified Architectural Relations</span><span class="count">${(model.edges ?? []).length}</span></h2><ul class="edge-list">${edgesHtml}</ul></section>${communityDappsHtml ? `\n  ${communityDappsHtml}` : ""}
   </main>
   <aside class="inspector" aria-label="Component inspector">
     <h2><span>Inspector</span><span id="inspector-layer" class="count">Overview</span></h2>

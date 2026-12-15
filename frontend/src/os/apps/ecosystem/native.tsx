@@ -165,6 +165,7 @@ export default function EcosystemApp({ section, active, openApp }: NativeViewPro
                 {viewMode === "canvas" ? (
                     <EcosystemCanvas
                         layout={layout}
+                        communityDapps={model.communityDapps}
                         activeLens={activeLens}
                         search={search}
                         selectedId={selectedId}

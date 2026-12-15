@@ -37,6 +37,17 @@ test("production snapshot validates 60 public repositories and puts gnolang/gno 
     )
     assert.ok(membaOsModel.nodes.some((n) => n.id === "realm:memba_gov"))
     assert.ok(membaOsModel.nodes.some((n) => n.id === "realm:validator_scores"))
+
+    // 7 verified on-chain community dApps (excluding GnoSwap duplicate already in top Ecosystem zone)
+    assert.equal(gnoEcosystemModel.communityDapps.length, 7)
+    const dappIds = new Set(gnoEcosystemModel.communityDapps.map((d) => d.id))
+    for (const id of ["boards", "gno-blog", "gnops-valopers", "gnofly", "kourt", "bubble-rumble", "gnogolf"]) {
+        assert.ok(dappIds.has(id), `missing verified community dApp: ${id}`)
+    }
+    assert.equal(dappIds.has("gnoswap"), false)
+    const gnogolf = gnoEcosystemModel.communityDapps.find((d) => d.id === "gnogolf")
+    assert.equal(gnogolf.isTestnet, true)
+    assert.equal(gnogolf.network, "Onyx")
 })
 
 test("positive allowlist rejects private or unlisted repositories before ingestion without leaking names", () => {
@@ -74,6 +85,38 @@ test("positive allowlist rejects private or unlisted repositories before ingesti
         layer: "gno-core",
     })
     assert.throws(() => validateAndFilterSnapshot(withUnlistedRel), /unlisted repository/)
+
+    const withMismatchedRealm = structuredClone(raw)
+    withMismatchedRealm.communityDapps[0].realmUrl = "https://gno.land/r/gnoland/other"
+    assert.throws(() => validateAndFilterSnapshot(withMismatchedRealm), /realmUrl must exactly match/)
+
+    const withNonStringId = structuredClone(raw)
+    withNonStringId.communityDapps[0].id = 123
+    assert.throws(() => validateAndFilterSnapshot(withNonStringId), /Invalid community dApp id/)
+
+    const withMissingCheckedAt = structuredClone(raw)
+    withMissingCheckedAt.communityDapps[0].checkedAt = ""
+    assert.throws(() => validateAndFilterSnapshot(withMissingCheckedAt), /ISO YYYY-MM-DD/)
+
+    const withInvalidCalendarDate = structuredClone(raw)
+    withInvalidCalendarDate.communityDapps[0].checkedAt = "2026-02-31"
+    assert.throws(() => validateAndFilterSnapshot(withInvalidCalendarDate), /valid calendar date/)
+
+    const withPaddedDate = structuredClone(raw)
+    withPaddedDate.communityDapps[0].checkedAt = " 2026-12-15 "
+    assert.throws(() => validateAndFilterSnapshot(withPaddedDate), /ISO YYYY-MM-DD/)
+
+    const withTrailingSlashRealm = structuredClone(raw)
+    withTrailingSlashRealm.communityDapps[0].realmUrl = `${raw.communityDapps[0].realmUrl}/`
+    assert.throws(() => validateAndFilterSnapshot(withTrailingSlashRealm), /realmUrl must exactly match/)
+
+    const withNumericDescription = structuredClone(raw)
+    withNumericDescription.communityDapps[0].description = 123
+    assert.throws(() => validateAndFilterSnapshot(withNumericDescription), /non-empty string description/)
+
+    const withBlankDescription = structuredClone(raw)
+    withBlankDescription.communityDapps[0].description = "   "
+    assert.throws(() => validateAndFilterSnapshot(withBlankDescription), /non-empty string description/)
 })
 
 test("DOMPurify and strict escaping neutralize XSS payloads in external repository metadata", () => {
