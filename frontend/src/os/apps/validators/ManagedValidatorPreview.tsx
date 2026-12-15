@@ -124,6 +124,20 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
                 </li>)}
             </ol>
         </header>
+        {step === 0 && <section className="mv-intro" aria-labelledby={id + "-intro"}>
+            <h2 id={id + "-intro"}>Run a Gno validator</h2>
+            <p>
+                Memba’s turnkey validator runs in the EU on Scaleway fr-par, with automated upgrades via
+                gno-node-supervisor, an isolated gnokms signer to prevent double-signing, and 24/7 monitoring and alerts via gnomonitoring.
+                Help secure consensus, decentralize the validator set through Proof-of-Contribution, and take part
+                in network governance without running infrastructure around the clock.
+            </p>
+            <ul className="mv-highlights" role="list">
+                <li>EU hosting · Scaleway fr-par</li>
+                <li>gnokms anti-double-sign</li>
+                <li>Automated upgrades &amp; 24/7 alerts</li>
+            </ul>
+        </section>}
         <section className="mv-panel" aria-labelledby={id + "-step"}>
             <h2 id={id + "-step"} ref={heading} tabIndex={-1}>{steps[step][1]}</h2>
             {step === 0 && <>

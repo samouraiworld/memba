@@ -39,12 +39,37 @@
 .memba-os .mv-steps li[data-reached="true"] { border-color: var(--os-acc); }
 .memba-os .mv-steps li[aria-current="step"] { color: var(--os-acc-ink); font-weight: 750; }
 .memba-os .mv-steps span { font-variant-numeric: tabular-nums; }
-.memba-os .mv-panel {
-    padding: clamp(12px, 3%, 24px);
-    gap: 18px;
+.memba-os .mv-intro, .memba-os .mv-panel {
     border: 1px solid var(--os-line);
     border-radius: var(--os-radius-win);
     background: var(--os-glass);
+}
+.memba-os .mv-intro {
+    display: grid;
+    gap: 8px;
+    padding: clamp(12px, 3%, 18px);
+    box-shadow: inset 0 1px var(--os-rim);
+}
+.memba-os .mv-intro p { max-width: 76ch; color: var(--os-mut); }
+.memba-os .mv-highlights {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.memba-os .mv-highlights li {
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--os-chip);
+    color: var(--os-acc-ink);
+    font-size: 12px;
+    font-weight: 700;
+}
+.memba-os .mv-panel {
+    padding: clamp(12px, 3%, 24px);
+    gap: 18px;
 }
 .memba-os .mv-preview fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .memba-os .mv-preview legend, .memba-os .mv-fields label { font-weight: 700; }

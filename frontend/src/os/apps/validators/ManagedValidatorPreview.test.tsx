@@ -64,6 +64,28 @@ describe("Managed Validator Preview", () => {
         } else expect(screen.getByText("Classic fallback")).toBeVisible()
     })
 
+    it("introduces managed validation above the Plan & Network step", () => {
+        enterPreview()
+        const intro = screen.getByRole("region", { name: "Run a Gno validator" })
+        const plan = screen.getByRole("region", { name: "Plan & Network" })
+        expect(intro).toBeVisible()
+        expect(intro.compareDocumentPosition(plan) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        const content = within(intro)
+        const overview = content.getByText(/turnkey validator/)
+        expect(overview).toBeVisible()
+        expect(overview).toHaveTextContent(/gno-node-supervisor.*gnokms.*gnomonitoring/)
+        expect(overview).toHaveTextContent(/secure consensus.*Proof-of-Contribution.*network governance/)
+        expect(content.getAllByRole("listitem").map(item => item.textContent)).toEqual([
+            "EU hosting · Scaleway fr-par",
+            "gnokms anti-double-sign",
+            "Automated upgrades & 24/7 alerts",
+        ])
+        click("Continue")
+        expect(screen.queryByRole("region", { name: "Run a Gno validator" })).not.toBeInTheDocument()
+        click("Back")
+        expect(screen.getByRole("region", { name: "Run a Gno validator" })).toBeVisible()
+    })
+
     it.each([
         ["Sandbox", 99, "DEV1-S"], ["Starter Node", 129, "PLAY2"],
         ["Managed Validator", 199, "PRO2"], ["Managed HA", 299, "dedicated Sentry"],
