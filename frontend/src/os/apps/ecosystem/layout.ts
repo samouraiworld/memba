@@ -179,7 +179,11 @@ export function computeCanvasLayout(mapId: MapId, model: ArchifyModel): CanvasLa
             {
                 id: "core",
                 title: "gnolang/gno Monorepo Core",
-                subtitle: `${gnoMeta?.masterCommit ?? "9f71d6e745"} · ${gnoMeta?.releaseCandidate ?? "v1.9.0-rc.2"} · ${gnoMeta?.chainId ?? "gnoland-1"}`,
+                subtitle: [
+                    gnoMeta?.masterCommit ?? "9f71d6e745",
+                    gnoMeta?.releaseCandidate ?? "v1.9.0-rc.2",
+                    gnoMeta?.chainId,
+                ].filter(Boolean).join(" · "),
                 layer: "gno-core",
                 x: 318,
                 y: 196,

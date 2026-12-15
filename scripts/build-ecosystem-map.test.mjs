@@ -4,6 +4,7 @@ import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { createRequire } from "node:module"
 import {
     validateAndFilterSnapshot,
     buildArchitectureModels,
@@ -12,6 +13,8 @@ import {
 } from "./build-ecosystem-map.mjs"
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const frontendRequire = createRequire(path.resolve(__dirname, "..", "frontend", "package.json"))
+const { JSDOM } = frontendRequire("jsdom")
 const REPO_ROOT = path.resolve(__dirname, "..")
 const SNAPSHOT_PATH = path.join(REPO_ROOT, "docs", "ecosystem", "sources.snapshot.json")
 
@@ -82,13 +85,17 @@ test("DOMPurify and strict escaping neutralize XSS payloads in external reposito
     const html = renderStandaloneMapHtml(gnoEcosystemModel)
 
     assert.equal(html.includes("<img"), false)
-    assert.equal(html.includes("<script>evil()</script>"), false)
     assert.ok(html.includes("&lt;img src=x onerror=alert(1)&gt;"))
     assert.ok(html.includes("Safe text"))
-    // Exactly one external same-origin script tag (CSP script-src 'self' safe, zero inline scripts)
-    const scripts = html.match(/<script\b[^>]*>[\s\S]*?<\/script>/gi) || []
+    // Parse with JSDOM to assert exact script/img DOM nodes (avoids regex HTML tag filtering).
+    const dom = new JSDOM(html)
+    const { document } = dom.window
+    assert.equal(document.querySelectorAll("img").length, 0)
+    const scripts = Array.from(document.querySelectorAll("script"))
     assert.equal(scripts.length, 1)
-    assert.equal(scripts[0], '<script src="./ecosystem-map.js" defer></script>')
+    assert.equal(scripts[0].getAttribute("src"), "./ecosystem-map.js")
+    assert.equal(scripts[0].hasAttribute("defer"), true)
+    assert.equal((scripts[0].textContent || "").trim(), "")
 })
 
 test("generated standalone maps have zero third-party network requests and are deterministic", () => {
