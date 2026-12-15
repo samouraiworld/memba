@@ -299,10 +299,11 @@ function Home({ query, session, active, open, push }: Pick<NativeViewProps, "que
                     <p className="os-sub">Monitor the active validator set for {session.network.chainId} and browse registered candidates.</p>
                 </div>
                 <div className="os-row">
+                    {/* Keep Alerts at the trailing edge when Settings overlaps this window. */}
+                    {OS_ENABLED && <button type="button" className="os-btn os-quiet" onClick={() => push(spec(DEPLOY, viewQuery(view)))}>Deploy Validator</button>}
                     <button type="button" className="os-btn os-quiet" onClick={() => push(spec(null, NETWORK_QUERY))}>Network</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => openClassic("validators/hacker")}>Hacker mode</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => open(alerts())}>Alerts</button>
-                    {OS_ENABLED && <button type="button" className="os-btn os-quiet" onClick={() => push(spec(DEPLOY, viewQuery(view)))}>Managed Validator deployment preview</button>}
                 </div>
             </header>
             {roster.isPending && <Loading label="Reading the validator set…" />}

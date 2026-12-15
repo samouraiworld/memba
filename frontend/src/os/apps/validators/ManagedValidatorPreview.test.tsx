@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { VISIBLE_NETWORKS } from "../../../lib/config"
 import type { NativeViewProps } from "../../native/types"
 import { parseOsPath } from "../../shell/osPath"
 import { urlForWindow } from "../../shell/windows"
@@ -13,6 +14,7 @@ vi.mock("../../../lib/validatorRoster", () => ({ fetchValidatorRoster: roster, R
 
 const preview = "/os/validators/deploy"
 const notice = "Interactive Product Preview · No payment or cloud provisioning active"
+const consoleNotice = "Simulated Customer Console · Sample Telemetry — No live node, cloud API, or billing active"
 const props = () => ({
     session: { network: { key: "mainnet", chainId: "gnoland-1" } } as NativeViewProps["session"],
     open: vi.fn(), push: vi.fn(), openApp: vi.fn(), close: vi.fn(), toast: vi.fn(), active: true,
@@ -59,7 +61,7 @@ describe("Managed Validator Preview", () => {
         expect(screen.getByRole("heading", { name: "Validators" })).toBeVisible()
         expect(screen.queryByText(notice)).not.toBeInTheDocument()
         expect(screen.queryByRole("region", { name: "Plan & Network" })).not.toBeInTheDocument()
-        const nav = screen.queryByRole("button", { name: "Managed Validator deployment preview" })
+        const nav = screen.queryByRole("button", { name: "Deploy Validator", exact: true })
         if (enabled) {
             fireEvent.click(nav!)
             expect(urlForWindow(actions.push.mock.calls[0][0])).toBe(preview + search)
@@ -154,7 +156,8 @@ describe("Managed Validator Preview", () => {
         changeMoniker("Paris-7")
         fireEvent.change(screen.getByLabelText(/Operator contact/), { target: { value: "@paris" } })
         click("Continue")
-        for (const name of ["gnomonitoring alerts", "Supervised upgrade switch", "Discord", "Telegram"]) {
+        click("Supervised switch")
+        for (const name of ["gnomonitoring alerts", "Discord", "Telegram"]) {
             fireEvent.click(screen.getByRole("switch", { name }))
         }
         click("Continue")
@@ -189,5 +192,110 @@ describe("Managed Validator Preview", () => {
         expect(store).not.toHaveBeenCalled()
         expect(create.mock.calls.some(([tag]) => tag.toLowerCase() === "script")).toBe(false)
         expect(document.querySelector('script[src*="stripe" i]')).toBeNull()
+    })
+
+    it("opens step five with the selected plan, network, custody, upgrade policy and alert routes", () => {
+        enterPreview()
+        const network = Object.values(VISIBLE_NETWORKS).find(value => !value.isTestnet)!
+        fireEvent.click(radio(new RegExp(network.chainId)))
+        fireEvent.click(radio(/^Managed HA$/))
+        click("Continue")
+        fireEvent.click(radio(/Bring Your Own/))
+        changeMoniker(" Paris North ")
+        click("Continue")
+        click("Supervised switch")
+        for (const name of ["Discord", "Telegram", "Email"]) fireEvent.click(screen.getByRole("switch", { name }))
+        click("Continue")
+        click("Open Customer Console")
+
+        expect(screen.getByRole("heading", { name: "Customer Operator Console" })).toHaveFocus()
+        expect(screen.getByText(consoleNotice)).toBeVisible()
+        expect(within(screen.getByRole("list", { name: "Wizard progress" })).getByText("Console"))
+            .toHaveAttribute("aria-current", "step")
+        expect(screen.getByRole("button", { name: "Customer Console Preview" })).toHaveAttribute("aria-pressed", "true")
+        for (const value of ["Managed HA", "299 € HT/mois", "Paris North", network.chainId]) {
+            expect(screen.getByText(value)).toBeVisible()
+        }
+        const telemetry = within(screen.getByRole("region", { name: "Telemetry & Signer Health" }))
+        for (const value of ["BYO Signer", "99.98%", "0 / 10,000", "v1.9.0", "Scaleway fr-par VLAN + Sentry pool"]) {
+            expect(telemetry.getByText(value)).toBeVisible()
+        }
+        const upgrades = within(screen.getByRole("region", { name: "Automated Upgrade Supervisor" }))
+        expect(upgrades.getByText("Supervised switch")).toBeVisible()
+        expect(upgrades.getByText("Rollback snapshot ready")).toBeVisible()
+        const alerting = within(screen.getByRole("region", { name: "Alerting & SLA" }))
+        expect(alerting.getByText("Discord, Telegram, Email")).toBeVisible()
+        expect(alerting.getByText("Missed-block rule")).toBeVisible()
+        expect(alerting.getByText("Halt-countdown rule")).toBeVisible()
+
+        click("Setup Wizard")
+        expect(screen.getByRole("heading", { name: "Dry-Run Summary & Architecture Preview" })).toHaveFocus()
+        expect(screen.getByText("Paris North")).toBeVisible()
+    })
+
+    it("jumps straight to a readable console and reflects edits while resuming the wizard in place", () => {
+        enterPreview()
+        click("Customer Console Preview")
+        expect(screen.getByText("Unnamed validator")).toBeVisible()
+        expect(screen.getByText("gnokms · Anti-Double-Sign Armed")).toBeVisible()
+        expect(screen.getByText("Prepare-only")).toBeVisible()
+        expect(screen.getByText("No channels selected")).toBeVisible()
+
+        click("Setup Wizard")
+        expect(screen.getByRole("heading", { name: "Plan & Network" })).toHaveFocus()
+        fireEvent.click(radio(/^Starter Node$/))
+        click("Continue")
+        changeMoniker("Sentry")
+        click("Continue")
+        click("Automatic switch")
+        fireEvent.click(screen.getByRole("switch", { name: "Telegram" }))
+        fireEvent.click(screen.getByRole("switch", { name: "gnomonitoring alerts" }))
+        click("Customer Console Preview")
+        for (const value of ["Sentry", "129 € HT/mois", "Unsigned Full / Sentry Node", "Automatic switch", "Selected channels", "Telegram"]) {
+            expect(screen.getByText(value)).toBeVisible()
+        }
+        expect(screen.getAllByText("Paused")).toHaveLength(2)
+        click("Setup Wizard")
+        expect(screen.getByRole("heading", { name: "Monitoring & Operations" })).toHaveFocus()
+        expect(screen.getByRole("button", { name: "Automatic switch" })).toHaveAttribute("aria-pressed", "true")
+    })
+
+    it("appends timestamped test alerts and dry-run actions locally without transport or wallet calls", () => {
+        const timestamp = "2026-01-21T12:34:56.000Z"
+        vi.useFakeTimers()
+        vi.setSystemTime(new Date(timestamp))
+        const fetch = vi.fn()
+        const socket = vi.fn()
+        const sign = vi.fn()
+        vi.stubGlobal("fetch", fetch)
+        vi.stubGlobal("WebSocket", socket)
+        vi.stubGlobal("adena", { Sign: sign, SignTx: sign })
+        const xhr = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {})
+        const store = vi.spyOn(localStorage, "setItem")
+        enterPreview()
+        click("Continue")
+        changeMoniker("Paris-2")
+        click("Continue")
+        fireEvent.click(screen.getByRole("switch", { name: "Email" }))
+        click("Customer Console Preview")
+        const recorded = () => within(screen.getByRole("log", { name: "Simulated activity log" })).getAllByRole("listitem")
+        click("Send simulated test alert")
+        const actions = ["Trigger Snapshot", "Rotate Sentry Peer", "Request Key Export (J+14)"]
+        for (const action of actions) click(action)
+        expect(recorded()).toHaveLength(4)
+        expect(recorded()[0]).toHaveTextContent("Simulated test alert logged (Email).")
+        for (const [index, action] of actions.entries()) {
+            expect(recorded()[index + 1]).toHaveTextContent(`Dry run · ${action}`)
+        }
+        for (const entry of recorded()) expect(entry.querySelector("time")).toHaveAttribute("datetime", timestamp)
+        click("Setup Wizard")
+        click("Customer Console Preview")
+        expect(recorded()).toHaveLength(4)
+        expect(fetch).not.toHaveBeenCalled()
+        expect(xhr).not.toHaveBeenCalled()
+        expect(socket).not.toHaveBeenCalled()
+        expect(roster).not.toHaveBeenCalled()
+        expect(sign).not.toHaveBeenCalled()
+        expect(store).not.toHaveBeenCalled()
     })
 })

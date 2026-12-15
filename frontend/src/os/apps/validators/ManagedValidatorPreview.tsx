@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { VISIBLE_NETWORKS } from "../../../lib/config"
 import { LOCAL_NETWORK_KEY } from "../../../lib/localNetwork"
+import { Segmented } from "../../kit/Choice"
 import { Toggle } from "../../kit/Toggle"
+import { CustomerOperatorConsole, type ActivityEntry } from "./CustomerOperatorConsole"
 import "./managedValidatorPreview.css"
 
 // The managed preview offers public networks, with a testnet first for rehearsal.
@@ -19,12 +21,23 @@ const plans = {
 } as const
 type Tier = keyof typeof plans
 const tiers = Object.keys(plans) as Tier[]
-const channels = ["Discord", "Slack", "Telegram"] as const
+const channels = ["Discord", "Slack", "Telegram", "Email"] as const
+const modes = [
+    { id: "wizard", name: "Setup Wizard" },
+    { id: "console", name: "Customer Console Preview" },
+] as const
+const upgradePolicies = {
+    prepare: { id: "prepare", name: "Prepare-only" },
+    automatic: { id: "automatic", name: "Automatic switch" },
+    supervised: { id: "supervised", name: "Supervised switch" },
+} as const
+const upgradeOptions = Object.values(upgradePolicies)
 const steps = [
     ["Plan", "Plan & Network"],
     ["Custody", "Custody & Security Architecture"],
     ["Operations", "Monitoring & Operations"],
     ["Dry run", "Dry-Run Summary & Architecture Preview"],
+    ["Console", "Customer Operator Console"],
 ] as const
 const managedSigner = "Isolated gnokms Signer"
 const ownSigner = "Bring Your Own Remote Signer"
@@ -69,6 +82,7 @@ function Simulation({ signer, alerts }: { signer: string | null; alerts: boolean
 
 export default function ManagedValidatorPreview({ onExit }: { onExit: () => void }) {
     const [step, setStep] = useState(0)
+    const [mode, setMode] = useState<"wizard" | "console">("wizard")
     const [network, setNetwork] = useState(networks[0])
     const [tier, setTier] = useState<Tier>("managed")
     const [signer, setSigner] = useState(managedSigner)
@@ -76,19 +90,24 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
     const [contact, setContact] = useState("")
     const [showError, setShowError] = useState(false)
     const [alerts, setAlerts] = useState(true)
-    const [supervised, setSupervised] = useState(false)
+    const [upgradePolicy, setUpgradePolicy] = useState<keyof typeof upgradePolicies>("prepare")
     const [routes, setRoutes] = useState<readonly string[]>([])
+    const [activity, setActivity] = useState<ActivityEntry[]>([])
     const id = useId()
     const monikerInput = useRef<HTMLInputElement>(null)
     const heading = useRef<HTMLHeadingElement>(null)
-    const previousStep = useRef(step)
+    const inConsole = mode === "console"
+    const activeStep = inConsole ? steps.length - 1 : step
+    const previousStep = useRef(activeStep)
     useEffect(() => {
-        if (previousStep.current !== step) heading.current?.focus()
-        previousStep.current = step
-    }, [step])
+        if (previousStep.current !== activeStep) heading.current?.focus()
+        previousStep.current = activeStep
+    }, [activeStep])
 
     const plan = plans[tier]
     const signs = tier !== "starter"
+    const custody = !signs ? "unsigned" : signer === managedSigner ? "managed" : "byo"
+    const upgradeName = upgradePolicies[upgradePolicy].name
     const validMoniker = /^[\p{L}\p{N}](?:[\p{L}\p{N} ._-]{0,62}[\p{L}\p{N}])?$/u.test(moniker.trim())
     const error = showError && !validMoniker
     function next() {
@@ -101,6 +120,7 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
     }
     function reset() {
         setStep(0)
+        setMode("wizard")
         setNetwork(networks[0])
         setTier("managed")
         setSigner(managedSigner)
@@ -108,23 +128,31 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
         setContact("")
         setShowError(false)
         setAlerts(true)
-        setSupervised(false)
+        setUpgradePolicy("prepare")
         setRoutes([])
+        setActivity([])
+    }
+    function recordActivity(message: string) {
+        const timestamp = new Date().toISOString()
+        setActivity(entries => [...entries, { message, timestamp }])
     }
 
     return <div className="mv-preview">
         <header className="mv-header">
-            <p className="mv-notice">Interactive Product Preview · No payment or cloud provisioning active</p>
+            {!inConsole && <p className="mv-notice">Interactive Product Preview · No payment or cloud provisioning active</p>}
             <div className="mv-title"><h1 tabIndex={-1}>Managed Validator Preview</h1>
                 <button type="button" className="os-btn os-quiet" onClick={onExit}>Back to validator monitoring</button>
             </div>
-            <ol className="mv-steps" aria-label="Wizard progress">
-                {steps.map(([short], index) => <li key={short} aria-current={index === step ? "step" : undefined} data-reached={index <= step}>
+            <div className="mv-mode">
+                <Segmented label="Preview mode" options={modes} value={mode} onChange={setMode} />
+            </div>
+            <ol className="mv-steps" role="list" aria-label="Wizard progress">
+                {steps.map(([short], index) => <li key={short} aria-current={index === activeStep ? "step" : undefined} data-reached={index <= step || index === activeStep}>
                     <span>{index + 1}</span> {short}
                 </li>)}
             </ol>
         </header>
-        {step === 0 && <section className="mv-intro" aria-labelledby={id + "-intro"}>
+        {!inConsole && step === 0 && <section className="mv-intro" aria-labelledby={id + "-intro"}>
             <h2 id={id + "-intro"}>Run a Gno validator</h2>
             <p>
                 Memba’s turnkey validator runs in the EU on Scaleway fr-par, with automated upgrades via
@@ -138,7 +166,10 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
                 <li>Automated upgrades &amp; 24/7 alerts</li>
             </ul>
         </section>}
-        <section className="mv-panel" aria-labelledby={id + "-step"}>
+        {inConsole ? <CustomerOperatorConsole heading={heading} title={steps[activeStep][1]} plan={plan}
+            chainId={network.chainId} moniker={moniker.trim()} custody={custody} upgradePolicy={upgradeName}
+            alerts={alerts} routes={routes} activity={activity} onRecord={recordActivity} />
+        : <section className="mv-panel" aria-labelledby={id + "-step"}>
             <h2 id={id + "-step"} ref={heading} tabIndex={-1}>{steps[step][1]}</h2>
             {step === 0 && <>
                 <fieldset><legend>Network</legend>
@@ -190,11 +221,13 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
             {step === 2 && <>
                 <div className="mv-inset">
                     <SwitchRow label="gnomonitoring alerts" detail="Alert on chain halts and missed blocks." checked={alerts} onChange={setAlerts} />
-                    <SwitchRow label="Supervised upgrade switch" detail={`gno-node-supervisor coordinated upgrade watcher · ${supervised ? "Supervised switch" : "Prepare-only"}`}
-                        checked={supervised} onChange={setSupervised} />
                 </div>
-                <fieldset><legend>Webhook routing preview</legend>
-                    <p>Choose mock destinations. No webhook URL or secret is collected.</p>
+                <fieldset><legend>Upgrade policy</legend>
+                    <p>Choose how gno-node-supervisor switches binaries at a coordinated halt.</p>
+                    <div className="mv-mode"><Segmented label="Upgrade policy" options={upgradeOptions} value={upgradePolicy} onChange={setUpgradePolicy} /></div>
+                </fieldset>
+                <fieldset><legend>Alert routing preview</legend>
+                    <p>Choose sample channels for gnomonitoring.</p>
                     <div className="mv-inset">{channels.map(channel => <SwitchRow key={channel} label={channel} checked={routes.includes(channel)}
                         onChange={enabled => setRoutes(current => enabled ? [...current, channel] : current.filter(item => item !== channel))} />)}</div>
                 </fieldset>
@@ -209,18 +242,20 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
                         {contact.trim() && <><dt>Operator contact</dt><dd>{contact.trim()}</dd></>}
                         <dt>Consensus signer</dt><dd>{signs ? signer : "None · Full / Sentry node"}</dd>
                         <dt>Alerts</dt><dd>{alerts ? "Halt and missed-block alerts" : "Off"}</dd>
-                        <dt>Upgrade watcher</dt><dd>{supervised ? "Supervised switch" : "Prepare-only"}</dd>
+                        <dt>Upgrade watcher</dt><dd>{upgradeName}</dd>
                         <dt>Mock routing</dt><dd>{routes.join(", ") || "None selected"}</dd>
                         <dt>B2B billing entity</dt><dd>Samouraï Coop - Memba<small>Future dedicated Stripe account · Inactive in preview</small></dd>
                     </dl>
                 </div>
                 <Simulation signer={signs ? signer : null} alerts={alerts} />
             </>}
-        </section>
-        <footer className="mv-footer">
+        </section>}
+        {!inConsole && <footer className="mv-footer">
             {step > 0 && <button type="button" className="os-btn os-quiet" onClick={() => setStep(step - 1)}>Back</button>}
-            {step < 3 ? <button type="button" className="os-btn" onClick={next}>Continue</button>
-                : <button type="button" className="os-btn os-ghost" onClick={reset}>Reset preview</button>}
-        </footer>
+            {step === 3 ? <>
+                <button type="button" className="os-btn os-ghost" onClick={reset}>Reset preview</button>
+                <button type="button" className="os-btn" onClick={() => setMode("console")}>Open Customer Console</button>
+            </> : <button type="button" className="os-btn" onClick={next}>Continue</button>}
+        </footer>}
     </div>
 }
