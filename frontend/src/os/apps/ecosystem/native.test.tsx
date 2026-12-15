@@ -92,4 +92,33 @@ describe("Memba OS Ecosystem App", () => {
             }
         }
     })
+
+    it("lists only verified on-chain community dApps beneath the Gno Ecosystem map", () => {
+        const { openApp } = renderEco()
+        const strip = screen.getByTestId("os-ecosystem-community-dapps")
+        expect(strip).toBeTruthy()
+        expect(screen.getByText("Community dApps (On-Chain)")).toBeTruthy()
+        expect(screen.getByText("External · On-Chain · Unaudited")).toBeTruthy()
+
+        // Verified on-chain community dApps appear with their realm path
+        expect(strip.textContent).toContain("GnoSwap")
+        expect(strip.textContent).toContain("gno.land/r/gnoswap/router")
+        expect(strip.textContent).toContain("Boards")
+        expect(strip.textContent).toContain("gnofly")
+        expect(strip.textContent).toContain("Kourt")
+
+        // Unverified off-chain previews and external tools are excluded
+        expect(strip.textContent).not.toContain("Akkadia")
+        expect(strip.textContent).not.toContain("Bubble Rumble")
+        expect(strip.textContent).not.toContain("Gnogolf")
+        expect(strip.textContent).not.toContain("Adena")
+
+        // App Store shortcut opens Memba OS Store
+        fireEvent.click(screen.getByRole("button", { name: /Open App Store/ }))
+        expect(openApp).toHaveBeenCalledWith("store")
+
+        // Switching to Memba Platform hides the Gno community dApps strip
+        fireEvent.click(screen.getByRole("button", { name: "Memba Platform" }))
+        expect(screen.queryByTestId("os-ecosystem-community-dapps")).toBeNull()
+    })
 })

@@ -13,6 +13,7 @@ import gnoEcosystemData from "./data/gno-ecosystem.architecture.json"
 import membaPlatformData from "./data/memba-platform.architecture.json"
 import { EcosystemCanvas } from "./EcosystemCanvas"
 import { EcosystemInspector } from "./EcosystemInspector"
+import { CommunityOnChainDapps } from "./CommunityOnChainDapps"
 import { computeCanvasLayout } from "./layout"
 import {
     LAYER_TITLES,
@@ -163,17 +164,22 @@ export default function EcosystemApp({ section, active, openApp }: NativeViewPro
             {/* Main Split Body */}
             <div className="os-eco-body">
                 {viewMode === "canvas" ? (
-                    <EcosystemCanvas
-                        layout={layout}
-                        activeLens={activeLens}
-                        search={search}
-                        selectedId={selectedId}
-                        hoveredId={hoveredId}
-                        onSelect={setSelectedId}
-                        onHover={setHoveredId}
-                        onOpenDirectory={() => setViewMode("directory")}
-                        active={active}
-                    />
+                    <div className="os-eco-main">
+                        <EcosystemCanvas
+                            layout={layout}
+                            activeLens={activeLens}
+                            search={search}
+                            selectedId={selectedId}
+                            hoveredId={hoveredId}
+                            onSelect={setSelectedId}
+                            onHover={setHoveredId}
+                            onOpenDirectory={() => setViewMode("directory")}
+                            active={active}
+                        />
+                        {mapId === "gno-ecosystem" && (
+                            <CommunityOnChainDapps search={search} onOpenApp={openApp} />
+                        )}
+                    </div>
                 ) : (
                     <div className="os-eco-dir" role="region" aria-label="Component directory">
                         {groupedFiltered.length === 0 ? (

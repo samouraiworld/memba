@@ -176,6 +176,20 @@
   }
 }
 
+/* Main column stacking core canvas + subordinate community dApps strip */
+.memba-os .os-eco-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--os-opaque);
+}
+
+.memba-os .os-eco-main > .os-eco-viewport {
+  flex: 1 0 360px;
+  min-height: 360px;
+}
+
 /* Blueprint interactive viewport */
 .memba-os .os-eco-viewport {
   position: relative;
@@ -755,6 +769,159 @@
   border-radius: 10px;
   background: var(--os-opaque);
   border: 1px solid var(--os-line);
+}
+
+/* Community on-chain dApps strip (subordinate to Core Architecture) */
+.memba-os .os-eco-community {
+  flex: none;
+  padding: 12px 16px 14px;
+  border-top: 1px dashed var(--os-line);
+  background: var(--os-card);
+  display: grid;
+  gap: 8px;
+}
+
+.memba-os .os-eco-community-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.memba-os .os-eco-community-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.memba-os .os-eco-community-title-row h3 {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--os-ink);
+}
+
+.memba-os .os-eco-community-badge {
+  font-size: 10px;
+  font-weight: 650;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--os-line);
+  background: var(--os-warn-bg);
+  color: var(--os-warn);
+}
+
+.memba-os .os-eco-community-count {
+  font-size: 10px;
+  color: var(--os-mut);
+}
+
+.memba-os .os-eco-community-store {
+  border: 1px solid var(--os-line);
+  background: var(--os-opaque);
+  color: var(--os-acc-ink);
+  border-radius: 8px;
+  padding: 4px 9px;
+  font: 650 11px/1.1 var(--os-font);
+  cursor: pointer;
+}
+
+.memba-os .os-eco-community-store:hover {
+  border-color: var(--os-acc-ink);
+}
+
+.memba-os .os-eco-community-note,
+.memba-os .os-eco-community-empty {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--os-mut);
+}
+
+.memba-os .os-eco-community-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+  gap: 8px;
+}
+
+.memba-os .os-eco-community-card {
+  display: grid;
+  gap: 4px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--os-line);
+  background: var(--os-opaque);
+  align-content: start;
+}
+
+.memba-os .os-eco-community-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.memba-os .os-eco-community-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--os-ink);
+}
+
+.memba-os .os-eco-community-cat {
+  font-size: 9.5px;
+  font-weight: 650;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--os-hover);
+  color: var(--os-mut);
+}
+
+.memba-os .os-eco-community-realm {
+  font-family: var(--os-mono);
+  font-size: 9.5px;
+  color: var(--os-mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.memba-os .os-eco-community-desc {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.38;
+  color: var(--os-mut);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.memba-os .os-eco-community-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  font-size: 10.5px;
+}
+
+.memba-os .os-eco-community-links a {
+  color: var(--os-acc-ink);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.memba-os .os-eco-community-links a:hover {
+  text-decoration: underline;
+}
+
+.memba-os .os-eco-community-checked {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--os-mut);
 }
 
 /* Provenance footer strip */
