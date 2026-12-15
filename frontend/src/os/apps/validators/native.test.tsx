@@ -7,6 +7,8 @@ import type { NetworkStats, ValidatorInfo } from "../../../lib/validators"
 import type { ValoperWithStatus } from "../../../lib/valopers"
 import type { SelectionScoreEdition, SelectionScoreEntry } from "../../../lib/validatorSelectionScores"
 import { classicForSection } from "../../page/classicRoute"
+import { GNO_CHAIN_ID, GNO_RPC_URL } from "../../../lib/config"
+import * as rpcFallback from "../../../lib/rpcFallback"
 import { urlForWindow, type WindowSpec } from "../../shell/windows"
 import ValidatorsWindow from "./native"
 
@@ -14,7 +16,7 @@ import ValidatorsWindow from "./native"
 // roster assembly, the merges and the health engine under them are the real ones.
 const read = vi.hoisted(() => ({
     snapshot: vi.fn(), validators: vi.fn(), stats: vi.fn(), monikers: vi.fn(), signatures: vi.fn(), monitoring: vi.fn(), valopers: vi.fn(),
-    scoresRealm: vi.fn(), scores: vi.fn(),
+    scoresRealm: vi.fn(), scores: vi.fn(), health: vi.fn(),
 }))
 vi.mock("../../../lib/validators", async (actual) => ({
     ...await actual<typeof import("../../../lib/validators")>(),
@@ -24,6 +26,11 @@ vi.mock("../../../lib/validators", async (actual) => ({
 vi.mock("../../../lib/gnomonitoring", async (actual) => ({
     ...await actual<typeof import("../../../lib/gnomonitoring")>(),
     fetchAllMonitoringData: read.monitoring,
+}))
+// Chain liveness (the age of the newest block on any node) comes from the shared health check.
+vi.mock("../../../lib/networkStatus", async (actual) => ({
+    ...await actual<typeof import("../../../lib/networkStatus")>(),
+    checkNetworkHealth: read.health,
 }))
 vi.mock("../../../lib/valopers", async (actual) => ({
     ...await actual<typeof import("../../../lib/valopers")>(),
@@ -120,6 +127,7 @@ beforeEach(() => {
     // No realm on this network unless a test says so: the lists stay as they were.
     read.scoresRealm.mockReturnValue(null)
     read.scores.mockResolvedValue(null)
+    read.health.mockResolvedValue({ health: "healthy", chainId: "gnoland-1", latestBlockTime: new Date(0), blockAge: 4 })
 })
 afterEach(() => { vi.useRealTimers() })
 
@@ -184,6 +192,53 @@ describe("Validators window · the active set", () => {
         await screen.findByRole("table")
         expect(screen.queryByText("Average block time")).toBeNull()
         expect(stat("Block height")).toHaveTextContent("The RPC node is still catching up")
+    })
+
+    // gnoland-1, 2026-11-18: at the v1.8.0 halt every node reported itself in sync, and
+    // every validator had signed every block up to it, so the page read as healthy.
+    it("says the chain looks halted when no node has a recent block, though the node reports itself in sync", async () => {
+        read.health.mockResolvedValue({ health: "halted", chainId: "gnoland-1", latestBlockTime: new Date(0), blockAge: 420 })
+        show()
+        await screen.findByRole("table")
+        expect(await screen.findByText(/the chain looks halted\. Health below/)).toHaveTextContent("The newest block on any RPC node is from 7m ago")
+        expect(stat("Block height")).toHaveTextContent("Last block 7m ago: the chain looks halted")
+    })
+
+    it.each(["healthy", "slow", "unreachable"])("shows no halt while the chain reads as %s", async (health) => {
+        read.health.mockResolvedValue({ health, chainId: "gnoland-1", latestBlockTime: new Date(0), blockAge: 30 })
+        show()
+        await screen.findByRole("table")
+        await waitFor(() => expect(read.health).toHaveBeenCalled())
+        expect(screen.queryByText(/looks halted/)).toBeNull()
+        expect(stat("Block height")).toHaveTextContent("The RPC node reports it is in sync")
+    })
+
+    it.each(["frozen", "fast-clock", "fast-clock-one-block-ahead"])("shows no halt when one RPC is %s and another follows the chain", async (problem) => {
+        const { checkNetworkHealth } = await vi.importActual<typeof import("../../../lib/networkStatus")>("../../../lib/networkStatus")
+        const fallback = "https://fallback.test"
+        const fastClockAhead = problem === "fast-clock-one-block-ahead"
+        const order = vi.spyOn(rpcFallback, "getRpcUrlsInOrder").mockReturnValue([GNO_RPC_URL, fallback])
+        vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+            const primary = String(input) === `${GNO_RPC_URL}/status`
+            return new Response(JSON.stringify({ result: {
+                node_info: { network: GNO_CHAIN_ID },
+                sync_info: {
+                    latest_block_height: primary && problem === "frozen" ? "451000" : primary && fastClockAhead ? "451781" : "451780",
+                    latest_block_time: primary && problem === "frozen" ? "2026-11-18T13:16:54Z" : !primary && fastClockAhead ? "2026-11-18T13:39:54Z" : "2026-11-18T13:39:57Z",
+                },
+            } }), { headers: { Date: primary && problem !== "frozen" ? "Wed, 18 Nov 2026 13:50:00 GMT" : "Wed, 18 Nov 2026 13:40:00 GMT" } })
+        }))
+        read.health.mockImplementation(checkNetworkHealth)
+        try {
+            show()
+            await screen.findByRole("table")
+            await waitFor(() => expect(client.getQueryData(["home", "chain-health", GNO_RPC_URL])).toMatchObject({ health: "healthy", blockAge: fastClockAhead ? 6 : 3 }))
+            expect(screen.queryByText(/looks halted/)).toBeNull()
+            expect(stat("Block height")).toHaveTextContent("The RPC node reports it is in sync")
+        } finally {
+            order.mockRestore()
+            vi.unstubAllGlobals()
+        }
     })
 
     it("sorts by a column header, ascending then descending, and says so", async () => {
