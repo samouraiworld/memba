@@ -309,7 +309,7 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
       },
       workbox: {
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/],
+        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/, /^\/maps(?:\/|$)/],
         globPatterns: ['**/*.{js,css,html,woff2}'],
         // The BARRICADE 3D renderer chunk is precache-EXCLUDED: globPatterns above
         // precaches **/*.js ≤4MB, so without this every user — including 2D-mode

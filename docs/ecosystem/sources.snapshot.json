@@ -1,0 +1,918 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-15T11:15:00Z",
+  "generator": {
+    "name": "archify",
+    "repository": "https://github.com/tt-a1i/archify",
+    "version": "3.3.5",
+    "commit": "3383334ae2d443457af080e4f611e94c26cf12a6",
+    "license": "Apache-2.0"
+  },
+  "sources": {
+    "gno": {
+      "repository": "gnolang/gno",
+      "url": "https://github.com/gnolang/gno",
+      "masterCommit": "9f71d6e745",
+      "releaseCandidate": "v1.9.0",
+      "releaseCommit": "fc88fda087",
+      "chainId": "gnoland-1"
+    },
+    "gnoloveRegistry": {
+      "repository": "samouraiworld/gnolove",
+      "commit": "566da75",
+      "file": "server/config/repositories.yaml",
+      "publicOnly": true,
+      "count": 60
+    },
+    "membaRealms": {
+      "repository": "samouraiworld/memba",
+      "commit": "3d94f58e8ab6f08edfc96e3611240a9ffcc57c74",
+      "file": "realm-versions.json",
+      "lastVerified": "2026-12-15"
+    }
+  },
+  "gnoCore": {
+    "id": "gnolang/gno",
+    "label": "gnolang/gno (Core Monorepo)",
+    "modules": [
+      {
+        "id": "gnovm",
+        "label": "GnoVM",
+        "path": "gnovm/",
+        "layer": "gno-core",
+        "summary": "Deterministic interpreted Go VM, preprocessor, gas metering, embedded stdlibs (#6508), crypto/bls12381 (#6375), builtin/cur deploy guard (#6208).",
+        "subcomponents": [
+          "gnovm/pkg/gnolang",
+          "gnovm/stdlibs",
+          "gnovm/embed.go",
+          "gnovm/cmd/gno"
+        ]
+      },
+      {
+        "id": "tm2",
+        "label": "Tendermint2 (TM2)",
+        "path": "tm2/",
+        "layer": "gno-core",
+        "summary": "BFT consensus, ABCI, mempool, P2P, Amino canonical codec, IAVL state tree, auth:p:frozen_addrs (#6520), multisig up to 32 keys / 7 levels (#6602).",
+        "subcomponents": [
+          "tm2/pkg/bft",
+          "tm2/pkg/amino",
+          "tm2/pkg/crypto",
+          "tm2/pkg/iavl",
+          "tm2/pkg/p2p",
+          "tm2/pkg/sdk"
+        ]
+      },
+      {
+        "id": "gnoland",
+        "label": "gno.land Node & CLI",
+        "path": "gno.land/",
+        "layer": "gno-core",
+        "summary": "gnoland blockchain node, gnoweb server-side realm renderer, gnokey canonical signer, genesis & upgrades ledger.",
+        "subcomponents": [
+          "gno.land/cmd/gnoland",
+          "gno.land/cmd/gnoweb",
+          "gno.land/cmd/gnokey",
+          "gno.land/pkg/sdk/vm"
+        ]
+      },
+      {
+        "id": "gno-examples",
+        "label": "System Realms & Packages",
+        "path": "examples/",
+        "layer": "gno-core",
+        "summary": "Core governance and standard library realms/packages: GovDAO, r/sys/validators, r/sys/users, p/nt/*, r/gnoland/*.",
+        "subcomponents": [
+          "examples/gno.land/r/gov/dao",
+          "examples/gno.land/r/sys/validators",
+          "examples/gno.land/p/nt"
+        ]
+      },
+      {
+        "id": "gno-contribs",
+        "label": "Core Contribs & Tooling",
+        "path": "contribs/",
+        "layer": "gno-core",
+        "summary": "First-party operational binaries: gnodev, gnofaucet, gnokms remote signer, tx-archive, gpao, gnohealth, gnogenesis.",
+        "subcomponents": [
+          "contribs/gnodev",
+          "contribs/gnokms",
+          "contribs/tx-archive",
+          "contribs/gnofaucet",
+          "contribs/gpao"
+        ]
+      }
+    ]
+  },
+  "publicRepositories": [
+    {
+      "id": "gnolang/gno",
+      "branch": "master",
+      "category": "core",
+      "status": "active",
+      "description": "Gno: An interpreted, stack-based Go virtual machine to build succinct and composable apps + gno.land: a blockchain for timeless code and fair open-source."
+    },
+    {
+      "id": "onbloc/gnoscan",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "GnoScan is a Gno.land blockchain explorer, making on-chain data readable and intuitive for everyone."
+    },
+    {
+      "id": "onbloc/adena-wallet",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "Adena is a friendly browser extension wallet for the Gno.land ecosystem."
+    },
+    {
+      "id": "onbloc/adena-wallet-sdk",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "An SDK that provides TypeScript-based library to interact with the Adena Wallet and TM2 Wallets."
+    },
+    {
+      "id": "TERITORI/teritori-dapp",
+      "branch": "main",
+      "category": "partner",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnolang/hackerspace",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Tinker, build, explore Gno - without the monorepo!"
+    },
+    {
+      "id": "gnolang/gnokey-mobile",
+      "branch": "main",
+      "category": "core",
+      "status": "unavailable",
+      "description": ""
+    },
+    {
+      "id": "samouraiworld/zenao",
+      "branch": "main",
+      "category": "samourai",
+      "status": "inactive",
+      "description": "Zenao"
+    },
+    {
+      "id": "samouraiworld/gnolove",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Gnolove"
+    },
+    {
+      "id": "samouraiworld/gnomonitoring",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Gno Monitoring"
+    },
+    {
+      "id": "samouraiworld/peerdev",
+      "branch": "main",
+      "category": "samourai",
+      "status": "inactive",
+      "description": "Peer Dev is a Youtube Channel to learn development around p2p, blockchain, smartcontracts and distributed protocols"
+    },
+    {
+      "id": "allinbits/dither.chat",
+      "branch": "main",
+      "category": "partner",
+      "status": "inactive",
+      "description": "A monorepo of all the services, indexers, and frontend for dither.chat"
+    },
+    {
+      "id": "samouraiworld/memba",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Multisig Wallet & Decentralized Governances - Exploration"
+    },
+    {
+      "id": "samouraiworld/gno-agent-workspace",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "onbloc/gno-ibc",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "Gno.land IBC for EVM based chains via Union protocol."
+    },
+    {
+      "id": "gnoverse/community-scripts",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "A collection of various community scripts and tests that will eventually become mainstream"
+    },
+    {
+      "id": "samouraiworld/gnoland-packages",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Centralized repo with all our Samcrew packages on Gnoland (Subscription, piechart, ...)"
+    },
+    {
+      "id": "samouraiworld/gnodaokit",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Framework for Building Decentralized Autonomous Organizations (DAOs) in Gnolang"
+    },
+    {
+      "id": "samouraiworld/gno-validator-tools",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Infrastructure-as-Code toolkit for deploying and operating Gnoland validator and sentry nodes"
+    },
+    {
+      "id": "samouraiworld/gno-node-supervisor",
+      "branch": "main",
+      "category": "samourai",
+      "status": "active",
+      "description": "Runs a gno.land node across coordinated upgrades: gnosupervisor"
+    },
+    {
+      "id": "samouraiworld/katana",
+      "branch": "master",
+      "category": "samourai",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "samouraiworld/validator-diagnostics",
+      "branch": "master",
+      "category": "samourai",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "samouraiworld/gno-onboarding-bot",
+      "branch": "master",
+      "category": "samourai",
+      "status": "inactive",
+      "description": ""
+    },
+    {
+      "id": "samouraiworld/gno-govdao-activity-parser",
+      "branch": "main",
+      "category": "samourai",
+      "status": "inactive",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/gnopls",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "The Gno Language Server"
+    },
+    {
+      "id": "gnoverse/gnoreplay",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Replay gno.land mainnet's history against gno changes and report txs whose result would change"
+    },
+    {
+      "id": "gnoverse/gnoscope",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/gno-mcp",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "MCP server + agent skill that puts your AI agent on gno.land"
+    },
+    {
+      "id": "gnoverse/gnockpit",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/tlin",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Advanced Linter for Gno"
+    },
+    {
+      "id": "gnoverse/gnoshot",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Screenshots of gno.land pages: the whole gnoweb page, and the crop that matters — the realm's own render."
+    },
+    {
+      "id": "gnoverse/vscode-gno",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Visual Studio Code plugin for the Gno language"
+    },
+    {
+      "id": "gnoverse/gnops",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Community-run hub for the Gno DevOps family"
+    },
+    {
+      "id": "gnoverse/memeland",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "meme.land: A Gno-powered meme sharing platform where you can share and upvote memes. Built with React and the Gno programming language."
+    },
+    {
+      "id": "gnoverse/x402",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/gnonightsky",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/boards2-mobile",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnoverse/awesome-gno",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "active",
+      "description": "Curated list of great gno.land resources by the community."
+    },
+    {
+      "id": "gnoverse/dsocial",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "inactive",
+      "description": "Experimental: Social apps, tools, researchs and dApps on Gno.land"
+    },
+    {
+      "id": "gnoverse/gno-explorer",
+      "branch": "main",
+      "category": "gnoverse",
+      "status": "inactive",
+      "description": "Allows one to use the indexer to see certain pre-configured data points: number of realms, number of packages, number of addresses...etc. on Gno.land"
+    },
+    {
+      "id": "gnolang/gnonative",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Develop for Gno using your app's native language"
+    },
+    {
+      "id": "gnolang/tm2-js-client",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "The Tendermint2 JS/TS client (SDK)"
+    },
+    {
+      "id": "gnolang/gno-js-client",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Gnoland JS / TS Client (SDK)"
+    },
+    {
+      "id": "gnolang/amino-ts",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Amino binary and JSON encoding for TypeScript, byte-compatible with go-amino, with tm2 and gno.land types"
+    },
+    {
+      "id": "gnolang/gno-types",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnolang/tm2-rpc",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "gnolang/tx-indexer",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "A minimal Tendermint2 indexer capable of serving chain data"
+    },
+    {
+      "id": "gnolang/faucet-hub",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Faucet frontend for Gno chains"
+    },
+    {
+      "id": "gnolang/faucet",
+      "branch": "main",
+      "category": "core",
+      "status": "inactive",
+      "description": "A minimal and configurable Gno.land / TM2 faucet"
+    },
+    {
+      "id": "gnolang/getting-started",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "The easiest way to try Gno"
+    },
+    {
+      "id": "gnolang/repo-template",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Boilerplate for building real-world Gno apps with dev tools and structure."
+    },
+    {
+      "id": "gnolang/gno-by-example",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "Tutorials and snippets for learning Gno"
+    },
+    {
+      "id": "gnolang/workshops",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": "https://www.youtube.com/@_gnoland"
+    },
+    {
+      "id": "gnolang/blog",
+      "branch": "main",
+      "category": "core",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "onbloc/gno-token-resource",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "Gnoland token resources maintained by Onbloc"
+    },
+    {
+      "id": "onbloc/gnoland-bridge",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": ""
+    },
+    {
+      "id": "onbloc/gno-ibc-relayer-api",
+      "branch": "main",
+      "category": "onbloc",
+      "status": "active",
+      "description": "API server for querying IBC relayer packet events"
+    },
+    {
+      "id": "gnoswap-labs/gnoswap",
+      "branch": "main",
+      "category": "partner",
+      "status": "active",
+      "description": "Core smart contracts (realms) of GnoSwap"
+    },
+    {
+      "id": "gnoswap-labs/gnoswap-interface",
+      "branch": "develop",
+      "category": "partner",
+      "status": "active",
+      "description": "Web interface for GnoSwap"
+    },
+    {
+      "id": "allinbits/gno-realms",
+      "branch": "master",
+      "category": "partner",
+      "status": "active",
+      "description": ""
+    }
+  ],
+  "membaMainnetRealms": [
+    {
+      "name": "avl",
+      "path": "gno.land/p/samcrew/avl",
+      "status": "verified",
+      "height": 265293
+    },
+    {
+      "name": "memba_market_config",
+      "path": "gno.land/r/samcrew/memba_market_config",
+      "status": "verified",
+      "height": 265708
+    },
+    {
+      "name": "gnobuilders_badges_v2",
+      "path": "gno.land/r/samcrew/gnobuilders_badges_v2",
+      "status": "verified",
+      "height": 265712
+    },
+    {
+      "name": "memba_appstore_v3",
+      "path": "gno.land/r/samcrew/memba_appstore_v3",
+      "status": "verified",
+      "height": 265716
+    },
+    {
+      "name": "memba_arcade_leaderboard_v1",
+      "path": "gno.land/r/samcrew/memba_arcade_leaderboard_v1",
+      "status": "verified",
+      "height": 265720
+    },
+    {
+      "name": "memba_dao_channels_v2",
+      "path": "gno.land/r/samcrew/memba_dao_channels_v2",
+      "status": "verified",
+      "height": 265724
+    },
+    {
+      "name": "memba_feed_v1",
+      "path": "gno.land/r/samcrew/memba_feed_v1",
+      "status": "verified",
+      "height": 265728
+    },
+    {
+      "name": "memba_feedback_v2",
+      "path": "gno.land/r/samcrew/memba_feedback_v2",
+      "status": "verified",
+      "height": 265732
+    },
+    {
+      "name": "memba_quest_attestation_v1",
+      "path": "gno.land/r/samcrew/memba_quest_attestation_v1",
+      "status": "verified",
+      "height": 265736
+    },
+    {
+      "name": "memba_reviews_v2",
+      "path": "gno.land/r/samcrew/memba_reviews_v2",
+      "status": "verified",
+      "height": 265740
+    },
+    {
+      "name": "escrow_v3",
+      "path": "gno.land/r/samcrew/escrow_v3",
+      "status": "verified",
+      "height": 265888
+    },
+    {
+      "name": "escrow_v4",
+      "path": "gno.land/r/samcrew/escrow_v4",
+      "status": "verified",
+      "height": 299934
+    },
+    {
+      "name": "launchpad/merkle/v1",
+      "path": "gno.land/p/samcrew/launchpad/merkle/v1",
+      "status": "verified",
+      "height": 652345
+    },
+    {
+      "name": "launchpad/meta/v1",
+      "path": "gno.land/p/samcrew/launchpad/meta/v1",
+      "status": "verified",
+      "height": 652350
+    },
+    {
+      "name": "launchpad/safemath/v1",
+      "path": "gno.land/p/samcrew/launchpad/safemath/v1",
+      "status": "verified",
+      "height": 652354
+    },
+    {
+      "name": "launchpad/currency/v1",
+      "path": "gno.land/p/samcrew/launchpad/currency/v1",
+      "status": "verified",
+      "height": 652357
+    },
+    {
+      "name": "launchpad/fairmath/v1",
+      "path": "gno.land/p/samcrew/launchpad/fairmath/v1",
+      "status": "verified",
+      "height": 652366
+    },
+    {
+      "name": "launchpad/vesting/v1",
+      "path": "gno.land/p/samcrew/launchpad/vesting/v1",
+      "status": "verified",
+      "height": 652371
+    },
+    {
+      "name": "launchpad/config/v1",
+      "path": "gno.land/r/samcrew/launchpad/config/v1",
+      "status": "verified",
+      "height": 652375
+    },
+    {
+      "name": "launchpad/nft/v1",
+      "path": "gno.land/r/samcrew/launchpad/nft/v1",
+      "status": "verified",
+      "height": 652387
+    },
+    {
+      "name": "launchpad/tokens/v1",
+      "path": "gno.land/r/samcrew/launchpad/tokens/v1",
+      "status": "verified",
+      "height": 652401
+    },
+    {
+      "name": "launchpad/curation/v1",
+      "path": "gno.land/r/samcrew/launchpad/curation/v1",
+      "status": "verified",
+      "height": 652415
+    },
+    {
+      "name": "launchpad/drops/v1",
+      "path": "gno.land/r/samcrew/launchpad/drops/v1",
+      "status": "verified",
+      "height": 652429
+    },
+    {
+      "name": "launchpad/market/v1",
+      "path": "gno.land/r/samcrew/launchpad/market/v1",
+      "status": "verified",
+      "height": 652444
+    },
+    {
+      "name": "launchpad/sales/v1",
+      "path": "gno.land/r/samcrew/launchpad/sales/v1",
+      "status": "verified",
+      "height": 652459
+    },
+    {
+      "name": "daoauth",
+      "path": "gno.land/p/samcrew/daoauth",
+      "status": "verified",
+      "height": 652684
+    },
+    {
+      "name": "memba_gov",
+      "path": "gno.land/r/samcrew/memba_gov",
+      "status": "verified",
+      "height": 652689
+    },
+    {
+      "name": "memba_bridge_v1",
+      "path": "gno.land/r/samcrew/memba_bridge_v1",
+      "status": "verified",
+      "height": 652693
+    },
+    {
+      "name": "connect4",
+      "path": "gno.land/r/samcrew/connect4",
+      "status": "verified",
+      "height": 658483
+    },
+    {
+      "name": "validator_scores",
+      "path": "gno.land/r/samcrew/validator_scores",
+      "status": "verified",
+      "height": 1262913
+    }
+  ],
+  "relations": [
+    {
+      "from": "gno-examples",
+      "to": "gnovm",
+      "label": "executes on GnoVM",
+      "layer": "gno-core"
+    },
+    {
+      "from": "gnoland",
+      "to": "gnovm",
+      "label": "VM keeper + embedded stdlibs",
+      "layer": "gno-core"
+    },
+    {
+      "from": "gnoland",
+      "to": "tm2",
+      "label": "BFT consensus & ABCI state",
+      "layer": "gno-core"
+    },
+    {
+      "from": "gno-contribs",
+      "to": "gnoland",
+      "label": "gnokms / gnodev / tx-archive",
+      "layer": "gno-core"
+    },
+    {
+      "from": "samouraiworld/gno-node-supervisor",
+      "to": "gnoland",
+      "label": "coordinated upgrades, heal & restore",
+      "layer": "validators"
+    },
+    {
+      "from": "samouraiworld/gno-validator-tools",
+      "to": "samouraiworld/gno-node-supervisor",
+      "label": "Ansible Scaleway VLAN + gnokms role",
+      "layer": "validators"
+    },
+    {
+      "from": "samouraiworld/gnomonitoring",
+      "to": "gnoland",
+      "label": "RPC / metrics / halt alerts",
+      "layer": "validators"
+    },
+    {
+      "from": "samouraiworld/validator-diagnostics",
+      "to": "gnoland",
+      "label": "validator node diagnostics & log scan",
+      "layer": "validators"
+    },
+    {
+      "from": "gnolang/tx-indexer",
+      "to": "gnoland",
+      "label": "indexes TM2 blocks & tx GraphQL",
+      "layer": "validators"
+    },
+    {
+      "from": "gnoverse/gnoreplay",
+      "to": "gnoland",
+      "label": "replays mainnet history against VM",
+      "layer": "validators"
+    },
+    {
+      "from": "onbloc/adena-wallet",
+      "to": "gnolang/gno-js-client",
+      "label": "TM2 / Gno client SDK v4",
+      "layer": "wallets-sdk"
+    },
+    {
+      "from": "gnolang/gno-js-client",
+      "to": "gnoland",
+      "label": "RPC broadcast & vm/qfile queries",
+      "layer": "wallets-sdk"
+    },
+    {
+      "from": "gnoverse/gnopls",
+      "to": "gnovm",
+      "label": "Gno language server & diagnostics",
+      "layer": "wallets-sdk"
+    },
+    {
+      "from": "gnoverse/gno-mcp",
+      "to": "gnoland",
+      "label": "MCP server for on-chain reads",
+      "layer": "wallets-sdk"
+    },
+    {
+      "from": "samouraiworld/memba",
+      "to": "gnoland",
+      "label": "RPC failover, canonical multisig & realms",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "samouraiworld/memba",
+      "to": "onbloc/adena-wallet",
+      "label": "wallet signing & OS sessions",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "samouraiworld/memba",
+      "to": "samouraiworld/gnomonitoring",
+      "label": "validator alerts & realm usage",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "samouraiworld/memba",
+      "to": "samouraiworld/gnolove",
+      "label": "Dev Report public catalogue",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "samouraiworld/memba",
+      "to": "samouraiworld/gnodaokit",
+      "label": "DAO realm templates",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "onbloc/gnoscan",
+      "to": "gnolang/tx-indexer",
+      "label": "blockchain explorer queries",
+      "layer": "apps-memba"
+    },
+    {
+      "from": "gnoswap-labs/gnoswap",
+      "to": "gnovm",
+      "label": "DEX liquidity & router realms",
+      "layer": "apps-memba"
+    }
+  ],
+  "communityDapps": [
+    {
+      "id": "boards",
+      "name": "Boards",
+      "category": "Community",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/gnoland/boards2/v0",
+      "appUrl": "https://gno.land/r/gnoland/boards2/v0",
+      "realmUrl": "https://gno.land/r/gnoland/boards2/v0",
+      "checkedAt": "2026-12-15",
+      "description": "On-chain community discussion boards and governance threads on gno.land."
+    },
+    {
+      "id": "gno-blog",
+      "name": "Gno.land Blog",
+      "category": "Community",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/gnoland/blog",
+      "appUrl": "https://gno.land/r/gnoland/blog",
+      "realmUrl": "https://gno.land/r/gnoland/blog",
+      "checkedAt": "2026-12-15",
+      "description": "Official on-chain publishing realm for Gno.land release and protocol posts."
+    },
+    {
+      "id": "gnops-valopers",
+      "name": "Gnops Valopers",
+      "category": "Validators",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/gnops/valopers",
+      "appUrl": "https://gno.land/r/gnops/valopers",
+      "realmUrl": "https://gno.land/r/gnops/valopers",
+      "checkedAt": "2026-12-15",
+      "description": "Public on-chain validator operator registry and profile directory."
+    },
+    {
+      "id": "gnofly",
+      "name": "gnofly",
+      "category": "Games",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0",
+      "appUrl": "https://gnofly.xyz/",
+      "realmUrl": "https://gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0",
+      "checkedAt": "2026-12-15",
+      "description": "Multiplayer plane game on gno.land backed by an on-chain game realm."
+    },
+    {
+      "id": "kourt",
+      "name": "Kourt",
+      "category": "Community",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt",
+      "appUrl": "https://kourt.xyz/",
+      "realmUrl": "https://gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt",
+      "checkedAt": "2026-12-15",
+      "description": "On-chain community experience and social realm built for gno.land."
+    },
+    {
+      "id": "bubble-rumble",
+      "name": "Bubble Rumble",
+      "category": "Games",
+      "network": "Mainnet",
+      "realmPath": "gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5",
+      "appUrl": "https://bubblerumble.net/",
+      "realmUrl": "https://gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5",
+      "checkedAt": "2026-12-15",
+      "description": "Community arcade game with verified on-chain gameplay state on gno.land."
+    },
+    {
+      "id": "gnogolf",
+      "name": "Gnogolf",
+      "category": "Games",
+      "network": "Onyx",
+      "realmPath": "onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2",
+      "appUrl": "https://gnogolf.xyz/",
+      "realmUrl": "https://onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2",
+      "checkedAt": "2026-12-15",
+      "description": "3D mini-golf game with on-chain shot physics and leaderboards on the Onyx testnet."
+    }
+  ]
+}
