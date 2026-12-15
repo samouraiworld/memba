@@ -11,23 +11,27 @@ import { formatUtc } from "../../lib/realmUsageFormat"
 interface UsageErrorProps {
     error: unknown
     onRetry: () => void
-    /** Offered on a retention refusal: switch to a period the server keeps. */
-    onShorterPeriod?: () => void
+    /** Offered on a retention refusal: the next shorter period, if any, and how to switch to it. */
+    shorterPeriod?: { label: string; select: () => void } | null
     /** What failed, e.g. "Top realms"; the page-level error leaves it out. */
     what?: string
 }
 
 /** One failed read: busy and network errors offer a retry, a 400 never does. */
-export function UsageError({ error, onRetry, onShorterPeriod, what }: UsageErrorProps) {
+export function UsageError({ error, onRetry, shorterPeriod, what }: UsageErrorProps) {
     const kind = error instanceof RealmUsageError ? error.kind : "network"
     const subject = what ?? "Usage data"
     if (kind === "retention") {
         return (
             <div className="usage-state usage-state--warning" role="status" data-testid="usage-state-retention">
                 <p className="usage-state__title">This period is longer than the monitoring server keeps.</p>
-                <p className="usage-state__body">Choose a shorter period.</p>
-                {onShorterPeriod && (
-                    <button type="button" className="usage-state__action" onClick={onShorterPeriod}>Show the last 7 days</button>
+                {shorterPeriod ? (
+                    <>
+                        <p className="usage-state__body">Choose a shorter period.</p>
+                        <button type="button" className="usage-state__action" onClick={shorterPeriod.select}>Show the last {shorterPeriod.label}</button>
+                    </>
+                ) : (
+                    <p className="usage-state__body">No shorter period is available.</p>
                 )}
             </div>
         )
@@ -39,14 +43,14 @@ export function UsageError({ error, onRetry, onShorterPeriod, what }: UsageError
             </div>
         )
     }
-    const busy = kind === "busy"
+    const title = kind === "busy"
+        ? `${subject} is temporarily unavailable: the monitoring server is busy.`
+        : kind === "invalid"
+            ? `${subject} could not be loaded: the monitoring server sent an unexpected answer.`
+            : `${subject} could not be loaded: the monitoring server did not answer.`
     return (
-        <div className="usage-state usage-state--error" role="alert" data-testid={busy ? "usage-state-busy" : "usage-state-network"}>
-            <p className="usage-state__title">
-                {busy
-                    ? `${subject} is temporarily unavailable: the monitoring server is busy.`
-                    : `${subject} could not be loaded: the monitoring server did not answer.`}
-            </p>
+        <div className="usage-state usage-state--error" role="alert" data-testid={`usage-state-${kind === "busy" || kind === "invalid" ? kind : "network"}`}>
+            <p className="usage-state__title">{title}</p>
             <button type="button" className="usage-state__action" onClick={onRetry}>Retry</button>
         </div>
     )

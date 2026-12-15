@@ -3,10 +3,16 @@
  * time series, top functions and top error kinds. Slide-in panel like the
  * Directory drawer; Escape or the backdrop closes it.
  *
+ * Rendered in a portal: the page wrapper animates with a transform, which would
+ * make the fixed panel scroll with the page and clip it. Inside a Memba OS
+ * window the portal targets the window's page (.os-classic), so the drawer stays
+ * in the window and keeps its theme.
+ *
  * @module components/usage/RealmUsageDrawer
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useFocusTrap } from "../../hooks/useFocusTrap"
 import { useRealmUsageDetail } from "../../hooks/useRealmUsage"
@@ -37,15 +43,28 @@ interface RealmUsageDrawerProps {
     path: string
     period: RealmUsagePeriod
     onClose: () => void
-    onShorterPeriod: () => void
+    shorterPeriod: { label: string; select: () => void } | null
 }
 
-export function RealmUsageDrawer({ path, period, onClose, onShorterPeriod }: RealmUsageDrawerProps) {
+/**
+ * Where the drawer portal goes: the Memba OS window page around the anchor,
+ * else the body. Returns a callback ref for the anchor and the target once known.
+ */
+function usePortalTarget(): [(el: HTMLElement | null) => void, HTMLElement | null] {
+    const [target, setTarget] = useState<HTMLElement | null>(null)
+    const anchor = useCallback((el: HTMLElement | null) => {
+        if (el) setTarget(el.closest<HTMLElement>(".os-classic") ?? document.body)
+    }, [])
+    return [anchor, target]
+}
+
+export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: RealmUsageDrawerProps) {
     const query = useRealmUsageDetail(path, period)
+    const [anchorRef, target] = usePortalTarget()
     const [visible, setVisible] = useState(false)
     const panelRef = useRef<HTMLDivElement>(null)
     const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    useFocusTrap(panelRef, true)
+    useFocusTrap(panelRef, target !== null)
 
     const handleClose = useCallback(() => {
         setVisible(false)
@@ -64,7 +83,7 @@ export function RealmUsageDrawer({ path, period, onClose, onShorterPeriod }: Rea
         return () => document.removeEventListener("keydown", handler)
     }, [handleClose])
 
-    return (
+    const drawer = (
         <div className={`usage-drawer-overlay${visible ? " visible" : ""}`} onClick={handleClose}>
             <div
                 ref={panelRef}
@@ -86,13 +105,20 @@ export function RealmUsageDrawer({ path, period, onClose, onShorterPeriod }: Rea
                     {query.isPending ? (
                         <p className="usage-muted" role="status">Loading realm usage…</p>
                     ) : query.isError ? (
-                        <UsageError error={query.error} onRetry={() => void query.refetch()} onShorterPeriod={onShorterPeriod} what="Realm usage" />
+                        <UsageError error={query.error} onRetry={() => void query.refetch()} shorterPeriod={shorterPeriod} what="Realm usage" />
                     ) : (
                         <RealmUsageDetailView detail={query.data} />
                     )}
                 </div>
             </div>
         </div>
+    )
+
+    return (
+        <>
+            <span ref={anchorRef} hidden />
+            {target && createPortal(drawer, target)}
+        </>
     )
 }
 
@@ -101,12 +127,19 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
     const t = detail.totals
     const data = useMemo(() => fillRealmUsageSeries(detail).map(p => ({
         label: formatBucket(p.bucket, detail.series_bucket),
-        succeeded: p.calls - p.calls_failed,
-        failed: p.calls_failed,
-        gas: p.gas_used,
-        fees: p.fees_ugnot / 1_000_000,
-        storage: p.storage_bytes_delta,
+        // A day not rolled up yet has unknown figures: no bar, not a zero bar.
+        succeeded: p.pending ? null : p.calls - p.calls_failed,
+        failed: p.pending ? null : p.calls_failed,
+        gas: p.pending ? null : p.gas_used,
+        fees: p.pending ? null : p.fees_ugnot,
+        storage: p.pending ? null : p.storage_bytes_delta,
     })), [detail])
+    const unrolled = detail.series_bucket === "day" ? detail.coverage.unrolled_days : []
+    const formatValue = useCallback((raw: unknown) => {
+        const v = typeof raw === "number" ? raw : null
+        if (v === null) return "not rolled up yet"
+        return metric === "storage" ? formatBytesDelta(v) : metric === "fees" ? formatFees(v) : formatCount(v)
+    }, [metric])
     const errors = detail.top_error_kinds
 
     return (
@@ -133,18 +166,20 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
                         ))}
                     </div>
                 </div>
-                {detail.series.length === 0 ? (
+                {detail.series.length === 0 && unrolled.length > 0 ? (
+                    <p className="usage-muted" data-testid="usage-series-pending">Daily figures for {unrolled.join(", ")} are not rolled up yet.</p>
+                ) : detail.series.length === 0 ? (
                     <p className="usage-muted">No activity in this period.</p>
                 ) : (
                     <div className="usage-chart" data-testid="usage-series-chart">
                         <ResponsiveContainer width="100%" height={200}>
-                            <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} maxBarSize={40}>
+                            <BarChart data={data} margin={{ left: 0, right: 8, top: 8, bottom: 0 }} maxBarSize={40} accessibilityLayer>
                                 <CartesianGrid stroke="var(--color-border)" vertical={false} />
                                 <XAxis dataKey="label" tick={AXIS_TICK} minTickGap={12} />
-                                <YAxis tick={AXIS_TICK} width={48} tickFormatter={(v: number) => metric === "storage" ? formatBytesDelta(v) : formatCount(v)} />
+                                <YAxis tick={AXIS_TICK} width={metric === "fees" ? 72 : 48} tickFormatter={formatValue} />
                                 <Tooltip
                                     contentStyle={{ background: "var(--color-bg-card)", border: "1px solid var(--color-border)", borderRadius: 6, fontSize: "var(--pro-caption, 11px)" }}
-                                    formatter={(v: number) => metric === "storage" ? formatBytesDelta(v) : metric === "fees" ? `${v} GNOT` : formatCount(v)}
+                                    formatter={formatValue}
                                 />
                                 {/* Direct children only: recharts does not look inside fragments. */}
                                 {metric === "calls" && <Legend wrapperStyle={{ fontSize: "var(--pro-caption, 10px)" }} />}
@@ -153,6 +188,9 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
                                 {metric !== "calls" && <Bar dataKey={metric} name={METRICS.find(m => m.key === metric)?.label} fill="var(--color-info)" />}
                             </BarChart>
                         </ResponsiveContainer>
+                        {unrolled.length > 0 && (
+                            <p className="usage-muted" data-testid="usage-series-pending">Not rolled up yet, no bar: {unrolled.join(", ")}.</p>
+                        )}
                     </div>
                 )}
             </section>
