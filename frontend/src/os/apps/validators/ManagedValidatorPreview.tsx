@@ -116,7 +116,7 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
         <header className="mv-header">
             <p className="mv-notice">Interactive Product Preview · No payment or cloud provisioning active</p>
             <div className="mv-title"><h1 tabIndex={-1}>Managed Validator Preview</h1>
-                <button type="button" className="os-btn os-quiet" onClick={onExit}>Back to Validators</button>
+                <button type="button" className="os-btn os-quiet" onClick={onExit}>Back to validator monitoring</button>
             </div>
             <ol className="mv-steps" aria-label="Wizard progress">
                 {steps.map(([short], index) => <li key={short} aria-current={index === step ? "step" : undefined} data-reached={index <= step}>

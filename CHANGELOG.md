@@ -34,7 +34,7 @@ Full changelogs are split by version range for easier navigation:
 - Generated agent realms use `capability` as a loop variable to avoid shadowing the `cap` built-in (gnolang/gno#6208).
 ### Memba OS Validators
 
-- Preview managed validator plans, signer custody and monitoring in a four-step wizard. Simulate provisioning locally without payment, wallet signing or cloud provisioning.
+- Monitor the active validator set at `/os/validators`. Open the Managed Validator deployment preview at `/os/validators/deploy` to explore plans, signer custody and operations in a four-step wizard. The dry run runs locally without payment, wallet signing or cloud provisioning.
 
 ### Security and CI fixes (2026-12-09)
 - Both dependency trees now use cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The frontend updates DOMPurify to 3.5.1 (CVE-2026-144292, CVE-2026-140391), viem to 2.58.10 with ws 8.23.1 (GHSA-37g9-w4hg-h9qr), and terser to 5.51.4 (GHSA-6jpm-p5cq-9q44).

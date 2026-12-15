@@ -38,7 +38,7 @@ const APP = "validators"
 const PAGE_SIZE = 25
 const REGISTRY_REFRESH_MS = 5 * 60_000
 const NETWORK_QUERY = "tab=network"
-const DEPLOY_PREVIEW = "deploy-preview"
+const DEPLOY = "deploy"
 
 type List = "active" | "candidates"
 type HealthFilter = ValidatorHealthStatus | "all"
@@ -296,13 +296,13 @@ function Home({ query, session, active, open, push }: Pick<NativeViewProps, "que
             <header className="os-validators-head">
                 <div>
                     <h1 tabIndex={-1}>Validators</h1>
-                    <p className="os-sub">The consensus set of {session.network.chainId}, and the operators registered on chain that are not in it.</p>
+                    <p className="os-sub">Monitor the active validator set for {session.network.chainId} and browse registered candidates.</p>
                 </div>
                 <div className="os-row">
-                    {OS_ENABLED && <button type="button" className="os-btn os-quiet" onClick={() => push(spec(DEPLOY_PREVIEW, viewQuery(view)))}>Deploy Validator (Preview)</button>}
                     <button type="button" className="os-btn os-quiet" onClick={() => push(spec(null, NETWORK_QUERY))}>Network</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => openClassic("validators/hacker")}>Hacker mode</button>
                     <button type="button" className="os-btn os-quiet" onClick={() => open(alerts())}>Alerts</button>
+                    {OS_ENABLED && <button type="button" className="os-btn os-quiet" onClick={() => push(spec(DEPLOY, viewQuery(view)))}>Managed Validator deployment preview</button>}
                 </div>
             </header>
             {roster.isPending && <Loading label="Reading the validator set…" />}
@@ -340,7 +340,7 @@ function AlertsMoved({ open }: Pick<NativeViewProps, "open">) {
 }
 
 export default function ValidatorsWindow({ section, query, session, active, open, push, fallback }: NativeViewProps) {
-    if (OS_ENABLED && section === DEPLOY_PREVIEW) {
+    if (OS_ENABLED && section === DEPLOY) {
         return <ManagedValidatorPreview onExit={() => open(specForTarget({ kind: "app", app: APP, section: null, query })!)} />
     }
     if (section === "alerts") return <AlertsMoved open={open} />

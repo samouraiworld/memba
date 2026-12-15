@@ -11,7 +11,7 @@ const roster = vi.hoisted(() => vi.fn(() => new Promise(() => {})))
 vi.mock("../../flag", () => flag)
 vi.mock("../../../lib/validatorRoster", () => ({ fetchValidatorRoster: roster, ROSTER_REFRESH_MS: 60000 }))
 
-const preview = "/os/validators/deploy-preview"
+const preview = "/os/validators/deploy"
 const notice = "Interactive Product Preview · No payment or cloud provisioning active"
 const props = () => ({
     session: { network: { key: "mainnet", chainId: "gnoland-1" } } as NativeViewProps["session"],
@@ -43,24 +43,33 @@ afterEach(() => {
 })
 
 describe("Managed Validator Preview", () => {
-    it.each([true, false])("gates the native entry point and home navigation with OS_ENABLED=%s", enabled => {
+    it.each([
+        [true, ""],
+        [true, "tab=candidates&q=Northstar"],
+        [false, ""],
+    ])("gates deployment with OS_ENABLED=%s and restores the monitoring view (%s)", (enabled, query) => {
         flag.OS_ENABLED = enabled
         const actions = props()
         const client = new QueryClient()
+        const search = query ? `?${query}` : ""
         const view = (section: string | null) => <QueryClientProvider client={client}>
-            <ValidatorsWindow {...actions} section={section} />
+            <ValidatorsWindow {...actions} section={section} query={query} />
         </QueryClientProvider>
         const { rerender } = render(view(null))
-        const nav = screen.queryByRole("button", { name: "Deploy Validator (Preview)" })
+        expect(screen.getByRole("heading", { name: "Validators" })).toBeVisible()
+        expect(screen.queryByText(notice)).not.toBeInTheDocument()
+        expect(screen.queryByRole("region", { name: "Plan & Network" })).not.toBeInTheDocument()
+        const nav = screen.queryByRole("button", { name: "Managed Validator deployment preview" })
         if (enabled) {
             fireEvent.click(nav!)
-            expect(urlForWindow(actions.push.mock.calls[0][0])).toBe(preview)
+            expect(urlForWindow(actions.push.mock.calls[0][0])).toBe(preview + search)
         } else expect(nav).toBeNull()
-        rerender(view("deploy-preview"))
+        rerender(view("deploy"))
         if (enabled) {
             expect(screen.getByText(notice)).toBeVisible()
-            click("Back to Validators")
-            expect(urlForWindow(actions.open.mock.calls[0][0])).toBe("/os/validators")
+            expect(screen.queryByRole("heading", { name: "Validators", exact: true })).not.toBeInTheDocument()
+            click("Back to validator monitoring")
+            expect(urlForWindow(actions.open.mock.calls[0][0])).toBe(`/os/validators${search}`)
         } else expect(screen.getByText("Classic fallback")).toBeVisible()
     })
 
@@ -149,6 +158,7 @@ describe("Managed Validator Preview", () => {
             fireEvent.click(screen.getByRole("switch", { name }))
         }
         click("Continue")
+        expect(screen.getByText(notice)).toBeVisible()
         for (const value of ["Paris-7", "@paris", "Off", "Supervised switch", "Discord, Telegram", /Samouraï Coop - Memba/, /Inactive in preview/]) {
             expect(screen.getByText(value)).toBeVisible()
         }
