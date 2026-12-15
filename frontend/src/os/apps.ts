@@ -16,7 +16,7 @@ export type AppTier = "mvp" | "v1.1" | "v1.2" | "v1.3"
 
 export type OsAppId =
     | "radio" | "daos" | "wallet" | "multisig" | "feed" | "live" | "store" | "arcade" | "validators" | "settings"
-    | "tokens" | "nft" | "market" | "quests" | "explorer" | "profile" | "news" | "devreport" | "ecosystem" | "terminal" | "learn" | "meet" | "notes"
+    | "tokens" | "nft" | "market" | "quests" | "explorer" | "usage" | "profile" | "news" | "devreport" | "ecosystem" | "terminal" | "learn" | "meet" | "notes"
 
 export interface OsApp {
     id: OsAppId
@@ -64,7 +64,9 @@ export const REGISTERED_OS_APPS: readonly OsApp[] = [
     { id: "quests", name: "Quests", slug: "quests", summary: "Quests, XP, ranks and the XP leaderboard", tier: "v1.1", tint: ["#7AD36B", "#2FA35A"], dock: false,
       routes: ["quests", "quests/:questId", "quest-admin", "points", "leaderboard"] },
     { id: "explorer", name: "Explorer", slug: "explorer", summary: "Realm directory and on-chain explorer", tier: "v1.1", tint: ["#5AC8C8", "#2E8C9C"], dock: false,
-      routes: ["directory", "explorer/*", "usage"] },
+      routes: ["directory", "explorer/*"] },
+    { id: "usage", name: "Usage", slug: "usage", summary: "Chain and realm activity: calls, gas, fees, storage", tier: "v1.1", tint: ["#F5B657", "#D9822B"], dock: false,
+      routes: ["usage"] },
     { id: "profile", name: "Profile", slug: "profile", summary: "Your profile and other people’s", tier: "v1.1", tint: ["#8E9BB5", "#56627C"], dock: false,
       routes: ["profile", "profile/:address", "u/:username"] },
     { id: "news", name: "News", slug: "news", summary: "Blog and changelog", tier: "v1.1", tint: ["#FF7A7A", "#E0463B"], dock: false,
