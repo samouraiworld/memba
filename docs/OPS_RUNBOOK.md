@@ -358,12 +358,12 @@ Users will be logged out (their auth tokens are in localStorage, but the server'
 
 **What protects what.** Litestream streams WAL segments to the S3 replica continuously (default sync interval 1s) and takes a full snapshot every 24h, retaining 168h (7 days). This is the ONLY backup mechanism (§4.4 note): it survives volume loss (§reference: the 2026-06 volume-on-unreachable-host incident), machine loss, and region loss — anything short of losing the S3 bucket itself.
 
-**Expected RPO/RTO (fill in measured values at the first drill):**
+**Measured RPO & restore duration (first isolated drill: 2026-12-15, generation `200ea86a6b93f948`, read-only into `/tmp` without restarting prod):**
 
 | Scenario | RPO (data loss) | RTO (time to serving) |
 |---|---|---|
-| Corrupt DB, machine alive (automatic, §4.4) | ≤ ~1s of WAL (last un-shipped frames) | one boot cycle (~30–60s) — MEASURE |
-| Volume lost, new machine | ≤ ~1s of WAL | volume create + deploy + restore (~5–10 min) — MEASURE |
+| Corrupt DB, machine alive (automatic, §4.4) | **<= 12 s measured** (`litestream generations` lag `-12s`; restored `feed_indexer_state` @ block `2301409` within seconds of drill start) | **216 s (3 min 36 s) measured restore** (snapshot `213583` + 965 WALs) + ~4 s observed boot = **~220 s estimated time to serving** (within `fly.toml` `wait_timeout = 5m`) |
+| Volume lost, new machine | **<= 12 s** (same S3 replica) | volume create + deploy (~3 min) + `216 s` measured restore ≈ **~7 min estimated** |
 | S3 replica lost | everything since… nothing else exists | n/a — this is the disaster to avoid; consider bucket versioning/replication |
 
 **Manual restore procedure (staging drill = same steps against a scratch app):**
