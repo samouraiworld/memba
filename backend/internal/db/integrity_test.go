@@ -22,7 +22,7 @@ func TestIntegrityCheck_ValidDatabase_OK(t *testing.T) {
 		t.Fatal("close:", err)
 	}
 
-	if err := IntegrityCheck(path); err != nil {
+	if err := IntegrityCheck(path, true); err != nil {
 		t.Fatalf("expected valid database to pass, got %v", err)
 	}
 }
@@ -34,7 +34,7 @@ func TestIntegrityCheck_GarbageFile_Fails(t *testing.T) {
 		t.Fatal("write:", err)
 	}
 
-	if err := IntegrityCheck(path); err == nil {
+	if err := IntegrityCheck(path, false); err == nil {
 		t.Fatal("expected garbage file to fail integrity check")
 	}
 }
@@ -71,7 +71,7 @@ func TestIntegrityCheck_CorruptedPage_Fails(t *testing.T) {
 		t.Fatal("close file:", err)
 	}
 
-	if err := IntegrityCheck(path); err == nil {
+	if err := IntegrityCheck(path, false); err == nil {
 		t.Fatal("expected corrupted page to fail integrity check")
 	}
 }
@@ -79,7 +79,37 @@ func TestIntegrityCheck_CorruptedPage_Fails(t *testing.T) {
 func TestIntegrityCheck_MissingFile_Fails(t *testing.T) {
 	// A missing file must be an error, never a pass — SQLite would otherwise
 	// happily CREATE an empty database and report it healthy.
-	if err := IntegrityCheck(filepath.Join(t.TempDir(), "nope.db")); err == nil {
+	if err := IntegrityCheck(filepath.Join(t.TempDir(), "nope.db"), false); err == nil {
 		t.Fatal("expected missing file to fail integrity check")
+	}
+}
+
+func TestIntegrityCheck_RequireSchema(t *testing.T) {
+	for _, tt := range []struct{ name, ddl string }{
+		{"empty", ""},
+		{"unrelated", "CREATE TABLE other (id INTEGER)"},
+		{"partial", "CREATE TABLE multisigs (id INTEGER)"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "replica.db")
+			database, err := Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tt.ddl != "" {
+				if _, err := database.Exec(tt.ddl); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := database.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := IntegrityCheck(path, false); err != nil {
+				t.Fatalf("ordinary integrity check: %v", err)
+			}
+			if err := IntegrityCheck(path, true); err == nil {
+				t.Fatal("accepted a restore without the core schema")
+			}
+		})
 	}
 }
