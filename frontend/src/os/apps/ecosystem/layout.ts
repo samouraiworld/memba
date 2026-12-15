@@ -44,6 +44,7 @@ export interface CanvasLayout {
     edges: RoutedEdge[]
     unplacedCount: number
     moreBar: { x: number; y: number; w: number }
+    communityZone?: { x: number; y: number; w: number; h: number }
 }
 
 interface Slot {
@@ -181,7 +182,7 @@ export function computeCanvasLayout(mapId: MapId, model: ArchifyModel): CanvasLa
                 title: "gnolang/gno Monorepo Core",
                 subtitle: [
                     gnoMeta?.masterCommit ?? "9f71d6e745",
-                    gnoMeta?.releaseCandidate ?? "v1.9.0-rc.2",
+                    gnoMeta?.releaseCandidate ?? "v1.9.0",
                     gnoMeta?.chainId,
                 ].filter(Boolean).join(" · "),
                 layer: "gno-core",
@@ -201,7 +202,7 @@ export function computeCanvasLayout(mapId: MapId, model: ArchifyModel): CanvasLa
 
     return {
         width: mapId === "gno-ecosystem" ? 1240 : 1120,
-        height: mapId === "gno-ecosystem" ? 712 : 644,
+        height: mapId === "gno-ecosystem" ? 884 : 644,
         zones,
         nodes: positioned,
         edges,
@@ -209,5 +210,8 @@ export function computeCanvasLayout(mapId: MapId, model: ArchifyModel): CanvasLa
         moreBar: mapId === "gno-ecosystem"
             ? { x: 318, y: 586, w: 588 }
             : { x: 266, y: 572, w: 588 },
+        communityZone: mapId === "gno-ecosystem"
+            ? { x: 24, y: 742, w: 1192, h: 122 }
+            : undefined,
     }
 }

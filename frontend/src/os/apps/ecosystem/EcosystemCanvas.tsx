@@ -4,6 +4,8 @@
  * @module os/apps/ecosystem/EcosystemCanvas
  */
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import type { NativeViewProps } from "../../native/types"
+import { CommunityOnChainDapps } from "./CommunityOnChainDapps"
 import type { CanvasLayout, PositionedNode } from "./layout"
 import { edgeMatchesLens, LAYER_TITLES, matchesLens, ownerLabel, shortLabel, type ArchifyEdge } from "./types"
 
@@ -16,6 +18,7 @@ interface Props {
     onSelect: (id: string | null) => void
     onHover: (id: string | null) => void
     onOpenDirectory: () => void
+    onOpenApp: NativeViewProps["openApp"]
     active: boolean
 }
 
@@ -31,6 +34,7 @@ export function EcosystemCanvas({
     onSelect,
     onHover,
     onOpenDirectory,
+    onOpenApp,
     active,
 }: Props) {
     const viewportRef = useRef<HTMLDivElement>(null)
@@ -264,6 +268,16 @@ export function EcosystemCanvas({
                             Browse full directory →
                         </button>
                     </div>
+                )}
+
+                {/* Subordinate In-Canvas Community On-Chain dApps Zone (20% smaller cards) */}
+                {layout.communityZone && (
+                    <CommunityOnChainDapps
+                        zone={layout.communityZone}
+                        search={search}
+                        dimmed={activeLens !== "all" && activeLens !== "apps-memba"}
+                        onOpenApp={onOpenApp}
+                    />
                 )}
             </div>
 

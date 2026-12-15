@@ -176,20 +176,6 @@
   }
 }
 
-/* Main column stacking core canvas + subordinate community dApps strip */
-.memba-os .os-eco-main {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--os-opaque);
-}
-
-.memba-os .os-eco-main > .os-eco-viewport {
-  flex: 1 0 360px;
-  min-height: 360px;
-}
-
 /* Blueprint interactive viewport */
 .memba-os .os-eco-viewport {
   position: relative;
@@ -771,19 +757,26 @@
   border: 1px solid var(--os-line);
 }
 
-/* Community on-chain dApps strip (subordinate to Core Architecture) */
-.memba-os .os-eco-community {
-  flex: none;
-  padding: 12px 16px 14px;
-  border-top: 1px dashed var(--os-line);
+/* Subordinate in-canvas Community On-Chain dApps zone (~20% smaller cards: 164x62 vs 204x78) */
+.memba-os .os-eco-community-zone {
+  position: absolute;
+  padding: 11px 16px 13px;
+  border-radius: 14px;
+  border: 1px dashed var(--os-line);
   background: var(--os-card);
-  display: grid;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  opacity: 0.92;
+  transition: opacity 0.16s ease;
+}
+
+.memba-os .os-eco-community-zone.is-dimmed {
+  opacity: 0.34;
 }
 
 .memba-os .os-eco-community-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -791,18 +784,17 @@
 
 .memba-os .os-eco-community-title-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 7px;
 }
 
 .memba-os .os-eco-community-title-row h3 {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 750;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--os-ink);
+  color: var(--os-mut);
 }
 
 .memba-os .os-eco-community-badge {
@@ -816,7 +808,7 @@
 }
 
 .memba-os .os-eco-community-count {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--os-mut);
 }
 
@@ -824,9 +816,9 @@
   border: 1px solid var(--os-line);
   background: var(--os-opaque);
   color: var(--os-acc-ink);
-  border-radius: 8px;
+  border-radius: 7px;
   padding: 4px 9px;
-  font: 650 11px/1.1 var(--os-font);
+  font: 650 11.5px/1.1 var(--os-font);
   cursor: pointer;
 }
 
@@ -834,78 +826,76 @@
   border-color: var(--os-acc-ink);
 }
 
-.memba-os .os-eco-community-note,
-.memba-os .os-eco-community-empty {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--os-mut);
-}
-
-.memba-os .os-eco-community-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
-  gap: 8px;
+.memba-os .os-eco-community-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
 }
 
 .memba-os .os-eco-community-card {
-  display: grid;
-  gap: 4px;
-  padding: 9px 10px;
-  border-radius: 10px;
+  width: 164px;
+  height: 62px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1px;
+  padding: 6px 8px;
+  border-radius: 9px;
   border: 1px solid var(--os-line);
   background: var(--os-opaque);
-  align-content: start;
+  transition: opacity 0.16s ease, border-color 0.16s ease;
+}
+
+.memba-os .os-eco-community-card:hover {
+  border-color: var(--os-acc-ink);
+}
+
+.memba-os .os-eco-community-card.is-dimmed {
+  opacity: 0.25;
 }
 
 .memba-os .os-eco-community-card-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
 }
 
 .memba-os .os-eco-community-name {
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--os-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .memba-os .os-eco-community-cat {
   font-size: 9.5px;
   font-weight: 650;
-  padding: 2px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: var(--os-hover);
   color: var(--os-mut);
+  flex: none;
 }
 
 .memba-os .os-eco-community-realm {
   font-family: var(--os-mono);
-  font-size: 9.5px;
+  font-size: 10px;
   color: var(--os-mut);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.memba-os .os-eco-community-desc {
-  margin: 0;
-  font-size: 10.5px;
-  line-height: 1.38;
-  color: var(--os-mut);
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .memba-os .os-eco-community-links {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 2px;
-  font-size: 10.5px;
+  font-size: 11px;
 }
 
 .memba-os .os-eco-community-links a {
@@ -916,12 +906,6 @@
 
 .memba-os .os-eco-community-links a:hover {
   text-decoration: underline;
-}
-
-.memba-os .os-eco-community-checked {
-  margin-left: auto;
-  font-size: 9.5px;
-  color: var(--os-mut);
 }
 
 /* Provenance footer strip */

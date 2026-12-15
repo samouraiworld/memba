@@ -93,12 +93,20 @@ describe("Memba OS Ecosystem App", () => {
         }
     })
 
-    it("lists only verified on-chain community dApps beneath the Gno Ecosystem map", () => {
+    it("places verified on-chain community dApps inside the Gno Ecosystem canvas beneath core zones", () => {
         const { openApp } = renderEco()
         const strip = screen.getByTestId("os-ecosystem-community-dapps")
         expect(strip).toBeTruthy()
+        // Placed directly inside the blueprint stage (same viewport as Full Ecosystem)
+        expect(strip.closest(".os-eco-stage")).toBeTruthy()
         expect(screen.getByText("Community dApps (On-Chain)")).toBeTruthy()
         expect(screen.getByText("External · On-Chain · Unaudited")).toBeTruthy()
+
+        // Extra vertical breathing room below the lowest core zone (validators ends at y=690)
+        const gnoLayout = computeCanvasLayout("gno-ecosystem", gnoData as ArchifyModel)
+        expect(gnoLayout.communityZone).toBeDefined()
+        const lowestCoreBottom = Math.max(...gnoLayout.zones.map((z) => z.y + z.h))
+        expect(gnoLayout.communityZone!.y - lowestCoreBottom).toBeGreaterThanOrEqual(48)
 
         // Verified on-chain community dApps appear with their realm path
         expect(strip.textContent).toContain("GnoSwap")
@@ -117,7 +125,7 @@ describe("Memba OS Ecosystem App", () => {
         fireEvent.click(screen.getByRole("button", { name: /Open App Store/ }))
         expect(openApp).toHaveBeenCalledWith("store")
 
-        // Switching to Memba Platform hides the Gno community dApps strip
+        // Switching to Memba Platform hides the Gno community dApps zone
         fireEvent.click(screen.getByRole("button", { name: "Memba Platform" }))
         expect(screen.queryByTestId("os-ecosystem-community-dapps")).toBeNull()
     })

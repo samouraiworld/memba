@@ -1,7 +1,7 @@
 /**
- * Compact strip of external community dApps with verified on-chain realms,
- * displayed beneath the core architecture map with lower visual weight and
- * explicit unaudited/external provenance.
+ * Subordinate in-canvas zone for external community dApps with verified on-chain realms.
+ * Rendered inside the Full Ecosystem blueprint stage with extra vertical breathing room
+ * and 20% smaller cards (164x62 vs 204x78) so core protocol layers remain visually dominant.
  */
 import { useMemo } from "react"
 import { ECOSYSTEM_PROJECTS, type EcosystemProject } from "../../../lib/ecosystemDirectory"
@@ -28,23 +28,28 @@ const ONCHAIN_COMMUNITY_DAPPS: readonly OnChainCommunityDapp[] =
     ECOSYSTEM_PROJECTS.filter(isVerifiedOnChainDapp)
 
 interface CommunityOnChainDappsProps {
+    zone: { x: number; y: number; w: number; h: number }
     search: string
+    dimmed?: boolean
     onOpenApp: NativeViewProps["openApp"]
 }
 
-export function CommunityOnChainDapps({ search, onOpenApp }: CommunityOnChainDappsProps) {
-    const items = useMemo(() => {
-        const needle = search.trim().toLowerCase()
-        if (!needle) return ONCHAIN_COMMUNITY_DAPPS
-        return ONCHAIN_COMMUNITY_DAPPS.filter((item) => {
-            const hay = `${item.name} ${item.category} ${item.description} ${item.realm.path}`.toLowerCase()
-            return hay.includes(needle)
-        })
-    }, [search])
+export function CommunityOnChainDapps({ zone, search, dimmed = false, onOpenApp }: CommunityOnChainDappsProps) {
+    const needle = search.trim().toLowerCase()
+    const matchingIds = useMemo(() => {
+        if (!needle) return null
+        return new Set(
+            ONCHAIN_COMMUNITY_DAPPS.filter((item) => {
+                const hay = `${item.name} ${item.category} ${item.description} ${item.realm.path}`.toLowerCase()
+                return hay.includes(needle)
+            }).map((item) => item.id),
+        )
+    }, [needle])
 
     return (
         <section
-            className="os-eco-community"
+            className={`os-eco-community-zone${dimmed ? " is-dimmed" : ""}`}
+            style={{ left: zone.x, top: zone.y, width: zone.w, minHeight: zone.h }}
             aria-label="Community dApps published on-chain"
             data-testid="os-ecosystem-community-dapps"
         >
@@ -52,7 +57,9 @@ export function CommunityOnChainDapps({ search, onOpenApp }: CommunityOnChainDap
                 <div className="os-eco-community-title-row">
                     <h3>Community dApps (On-Chain)</h3>
                     <span className="os-eco-community-badge">External · On-Chain · Unaudited</span>
-                    <span className="os-eco-community-count os-mono">{items.length}</span>
+                    <span className="os-eco-community-count os-mono">
+                        {matchingIds ? matchingIds.size : ONCHAIN_COMMUNITY_DAPPS.length}
+                    </span>
                 </div>
                 <button
                     type="button"
@@ -62,47 +69,41 @@ export function CommunityOnChainDapps({ search, onOpenApp }: CommunityOnChainDap
                     Open App Store →
                 </button>
             </div>
-            <p className="os-eco-community-note">
-                Independent community applications whose realm source has been verified on-chain. Listed separately from core protocol infrastructure; never an audit or endorsement.
-            </p>
 
-            {items.length === 0 ? (
-                <p className="os-eco-community-empty">No on-chain community dApps match “{search}”.</p>
-            ) : (
-                <div className="os-eco-community-grid">
-                    {items.map((item) => {
-                        const appHref = safeHttpsUrl(item.url)
-                        const realmHref = safeHttpsUrl(item.realm.url)
-                        return (
-                            <article key={item.id} className="os-eco-community-card">
-                                <div className="os-eco-community-card-top">
-                                    <span className="os-eco-community-name">{item.name}</span>
-                                    <span className="os-eco-community-cat">{item.category}</span>
-                                </div>
-                                <code className="os-eco-community-realm" title={item.realm.path}>
-                                    {item.realm.path}
-                                </code>
-                                <p className="os-eco-community-desc">{item.description}</p>
-                                <div className="os-eco-community-links">
-                                    {appHref && (
-                                        <a href={appHref} target="_blank" rel="noopener noreferrer">
-                                            App ↗
-                                        </a>
-                                    )}
-                                    {realmHref && realmHref !== appHref && (
-                                        <a href={realmHref} target="_blank" rel="noopener noreferrer">
-                                            Realm ↗
-                                        </a>
-                                    )}
-                                    <span className="os-eco-community-checked os-mono">
-                                        {item.evidence.checkedAt}
-                                    </span>
-                                </div>
-                            </article>
-                        )
-                    })}
-                </div>
-            )}
+            <div className="os-eco-community-row">
+                {ONCHAIN_COMMUNITY_DAPPS.map((item) => {
+                    const appHref = safeHttpsUrl(item.url)
+                    const realmHref = safeHttpsUrl(item.realm.url)
+                    const isCardDimmed = matchingIds !== null && !matchingIds.has(item.id)
+                    return (
+                        <article
+                            key={item.id}
+                            className={`os-eco-community-card${isCardDimmed ? " is-dimmed" : ""}`}
+                            title={`${item.name} · verified ${item.evidence.checkedAt}`}
+                        >
+                            <div className="os-eco-community-card-top">
+                                <span className="os-eco-community-name">{item.name}</span>
+                                <span className="os-eco-community-cat">{item.category}</span>
+                            </div>
+                            <code className="os-eco-community-realm" title={item.realm.path}>
+                                {item.realm.path}
+                            </code>
+                            <div className="os-eco-community-links">
+                                {appHref && (
+                                    <a href={appHref} target="_blank" rel="noopener noreferrer">
+                                        App ↗
+                                    </a>
+                                )}
+                                {realmHref && realmHref !== appHref && (
+                                    <a href={realmHref} target="_blank" rel="noopener noreferrer">
+                                        Realm ↗
+                                    </a>
+                                )}
+                            </div>
+                        </article>
+                    )
+                })}
+            </div>
         </section>
     )
 }
