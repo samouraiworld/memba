@@ -3,8 +3,9 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"os"
-	"strings"
+	"path/filepath"
 )
 
 // IntegrityCheck runs SQLite's PRAGMA integrity_check against the database at
@@ -16,40 +17,41 @@ import (
 // corruption replicated forward into the S3 replica, aging out the last good
 // snapshot within the retention window. The file must exist — SQLite would
 // otherwise CREATE an empty database and report it healthy.
-func IntegrityCheck(path string) error {
+func IntegrityCheck(path string, requireSchema bool) error {
 	if _, err := os.Stat(path); err != nil {
 		return fmt.Errorf("integrity check: %w", err)
 	}
 
 	// mode=ro so the check can never create or mutate anything.
-	database, err := sql.Open("sqlite", "file:"+path+"?mode=ro")
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return fmt.Errorf("integrity check path: %w", err)
+	}
+	uri := url.URL{Scheme: "file", Path: abs, RawQuery: "mode=ro"}
+	database, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return fmt.Errorf("integrity check open: %w", err)
 	}
 	defer func() { _ = database.Close() }()
 	database.SetMaxOpenConns(1)
 
-	rows, err := database.Query("PRAGMA integrity_check")
-	if err != nil {
-		return fmt.Errorf("integrity check query: %w", err)
+	var result string
+	if err := database.QueryRow("PRAGMA integrity_check").Scan(&result); err != nil {
+		return fmt.Errorf("integrity check: %w", err)
 	}
-	defer func() { _ = rows.Close() }()
-
-	var problems []string
-	for rows.Next() {
-		var line string
-		if err := rows.Scan(&line); err != nil {
-			return fmt.Errorf("integrity check scan: %w", err)
+	if result != "ok" {
+		return fmt.Errorf("integrity check failed: %s", result)
+	}
+	if requireSchema {
+		// These four tables have existed since migration 001_initial.sql.
+		var count int
+		if err := database.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table'
+			AND name IN ('multisigs', 'user_multisigs', 'transactions', 'signatures')`).Scan(&count); err != nil {
+			return fmt.Errorf("check core tables: %w", err)
 		}
-		if line != "ok" {
-			problems = append(problems, line)
+		if count != 4 {
+			return fmt.Errorf("restored database has %d of 4 core Memba tables", count)
 		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("integrity check rows: %w", err)
-	}
-	if len(problems) > 0 {
-		return fmt.Errorf("integrity check failed: %s", strings.Join(problems, "; "))
 	}
 	return nil
 }

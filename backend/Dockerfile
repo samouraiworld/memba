@@ -5,7 +5,7 @@
 # — this Dockerfile is the ONLY place a Go version is pinned by hand, which is
 # why raising go.mod alone fails here and nowhere else. That is what blocked
 # #1044 (cosmos-sdk 0.55.0 requires go >= 1.26.5).
-FROM golang:1.26.11-alpine AS builder
+FROM golang:1.26.12-alpine AS builder
 
 WORKDIR /app
 
@@ -23,9 +23,9 @@ RUN CGO_ENABLED=0 go build -ldflags="-s -w -X main.appVersion=${APP_VERSION}" -o
 # backend SDK (go.mod): it must write the canonical transaction encoding that
 # nodes require since gnolang/gno#6406 (v1.1.0 still wrote the zero SessionAddr).
 # It's inert unless MEMBA_ARCADE_ATTESTER_ENABLED + the key are set.
-FROM golang:1.26.11-alpine AS gnokey
+FROM golang:1.26.12-alpine AS gnokey
 RUN apk add --no-cache git
-RUN go install github.com/gnolang/gno/gno.land/cmd/gnokey@v1.8.0
+RUN go install github.com/gnolang/gno/gno.land/cmd/gnokey@v1.9.0
 
 # Litestream stage
 FROM litestream/litestream:0.3.13 AS litestream

@@ -20,9 +20,29 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Backend SQLite recovery and security updates (2026-12-14)
+
+- Startup quarantines corrupt SQLite files and atomically promotes a replica only after checking its integrity and core tables. An empty first boot requires explicit opt-in and a successful replica lookup. After quarantine, every retry requires a valid replica.
+- The backend and both build stages now use Go 1.26.12 for GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7039 and GO-2026-7037. Upgraded to `golang.org/x/net@v0.64.0` and `github.com/klauspost/compress@v1.20.2` (GHSA-fpmh-frq8-7rj8).
+### gno v1.9.0 semantics readiness (2026-12-14)
+- Added user-friendly error translations for governance account and session key freezes (`auth:p:frozen_addrs`, gnolang/gno#6520).
+- Added regression tests separating Memba's 7-key native multisig product cap from gno v1.9.0's upstream key-bound headroom (#6602) and guarding Memba Gno templates against builtin/`cur` declaration rebinding (#6208).
+
+### Gno v1.9.0 (2026-12-15)
+
+- Both template CI lanes pin Gno `v1.9.0` (`fc88fda087bf7cc548bf725bde006feff7643ce9`), the release that `onyx-1` resumed on at block 1861503 and `gnoland-1` resumed on at block 2300803. The backend SDK and the Docker image’s `gnokey` use the same release.
+- Generated agent realms use `capability` as a loop variable to avoid shadowing the `cap` built-in (gnolang/gno#6208).
+
 ### Security and CI fixes (2026-12-09)
 - Both dependency trees now use cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The frontend updates DOMPurify to 3.5.1 (CVE-2026-144292, CVE-2026-140391), viem to 2.58.10 with ws 8.23.1 (GHSA-37g9-w4hg-h9qr), and terser to 5.51.4 (GHSA-6jpm-p5cq-9q44).
 - Removed the audit exceptions for the withdrawn picomatch advisory. The NFT studio window test and the Space Invaders Daily publication test now use fixed clocks.
+
+### A node frozen at an old height, and the halt on Validators (2026-11-18)
+- After gnoland-1's v1.8.0 halt, the chain restarted at 13:20 UTC, but `rpc.gno.land` stayed at the halt height (1651500) and kept answering. RPC failover acts only on errors, so Memba kept reading a stopped chain from it. The network health check now reads every RPC node and judges the chain by the most advanced one on it. When the node tried first is more than a minute stale and another node on the same chain is further ahead and fresh, that node becomes the first one tried for every later RPC call. A node on another chain is never used.
+- The Validators app said "The RPC node reports it is in sync" during the halt, because a halted node is not catching up. When no node has a block from the last five minutes, the page now says the chain looks halted, with the age of the newest block.
+- A node whose block time cannot be read, or is more than 30 s past its own clock, neither judges the chain nor becomes the first node tried. A request that was already in flight to the old node when the switch happened no longer undoes the switch when it returns.
+- At the same height, the freshest reading decides chain health, so one node with a fast HTTP clock cannot announce a halt while another sees the block as fresh.
+- Not changed: native multisig broadcasts still go to the configured primary node.
 
 ### Backend: gno SDK v1.8.0 (2026-11-18)
 - The backend now builds against the gno `v1.8.0` release (`fc79041f4c`), the version gnoland-1 runs since it resumed from the 2026-11-18 upgrade halt (height 1651500). It replaces the gnolang/gno master commit `855151c394`, an ancestor of v1.8.0 that already wrote the canonical transaction encoding.

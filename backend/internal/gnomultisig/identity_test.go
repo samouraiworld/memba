@@ -60,3 +60,33 @@ func TestIdentityRejectsAmbiguity(t *testing.T) {
 		}
 	}
 }
+
+// TestIdentityEnforcesProductSevenKeyCapSeparatelyFromChainHeadroom verifies
+// that Memba's 7-key product cap in Parse remains fail-closed even as gno
+// v1.9.0 (#6602) raises the upstream chain ceiling to 32 keys / 16 signatures.
+func TestIdentityEnforcesProductSevenKeyCapSeparatelyFromChainHeadroom(t *testing.T) {
+	keysHex := []string{
+		"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+		"02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+		"02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9",
+		"02e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13",
+		"022f8bde4d1a07209355b4a7250a5c5128e88b84bddc619ab7cba8d569b240efe4",
+		"03fff97bd5755eeea420453a14355235d382f6472f8568a18b2f057a1460297556",
+		"025cbdf0646e5db4eaa398f365f2ea7a0e3d419b7e0330e39ce92bddedcac4f9bc",
+		"022f01e5e15cca351daff3843fb70f3c2f0a1bdd05e5af888a67784ef3e10a2a01",
+	}
+	build := func(n, threshold int) string {
+		parts := make([]string, n)
+		for i := range n {
+			b, _ := hex.DecodeString(keysHex[i])
+			parts[i] = fmt.Sprintf(`{"@type":"/tm.PubKeySecp256k1","value":"%s"}`, base64.StdEncoding.EncodeToString(b))
+		}
+		return fmt.Sprintf(`{"@type":"/tm.PubKeyMultisig","threshold":"%d","pubkeys":[%s]}`, threshold, strings.Join(parts, ","))
+	}
+	if pk, err := Parse(build(7, 4)); err != nil || len(pk.PubKeys) != 7 {
+		t.Fatalf("7-key identity must remain accepted: err=%v len=%d", err, len(pk.PubKeys))
+	}
+	if _, err := Parse(build(8, 4)); err == nil {
+		t.Fatal("8-key identity must remain rejected by Memba's 7-key product cap")
+	}
+}
