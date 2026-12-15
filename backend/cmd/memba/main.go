@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -187,7 +188,14 @@ func main() {
 	// embedded here). Exit 0 = healthy, non-zero = corrupt/missing, at which
 	// point start.sh quarantines the file and restores from the replica.
 	if len(os.Args) > 1 && os.Args[1] == "integrity-check" {
-		if err := db.IntegrityCheck(dbPath); err != nil {
+		flags := flag.NewFlagSet("integrity-check", flag.ExitOnError)
+		requireSchema := flags.Bool("require-schema", false, "require the core Memba tables")
+		_ = flags.Parse(os.Args[2:]) // ExitOnError handles invalid flags.
+		if flags.NArg() != 0 {
+			slog.Error("integrity-check takes no positional arguments")
+			os.Exit(2)
+		}
+		if err := db.IntegrityCheck(dbPath, *requireSchema); err != nil {
 			slog.Error("integrity check failed", "path", dbPath, "error", err)
 			os.Exit(1)
 		}
