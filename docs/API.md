@@ -125,41 +125,38 @@ Public verification: `scripts/verify-blockparty-seed.mjs` +
 ```
 Client                          Server
   │                                │
-  │── GetChallenge() ─────────────►│  Generate nonce + ed25519 sign
-  │◄─ Challenge (nonce, sig) ──────│
+  │── GetChallenge(chain_id) ─────►│  32-byte nonce, 5-minute expiry,
+  │◄─ Challenge (nonce, sig) ──────│  ed25519 server signature
   │                                │
-  │  Build TokenRequestInfo:       │
-  │  - kind: "Login to Memba..."   │
-  │  - challenge: (from above)     │
-  │  - user_pubkey_json OR         │
-  │    user_address                │
-  │  - user_bech32_prefix: "g"     │
+  │  Adena signs a never-broadcast │
+  │  /vm.m_call sign doc with memo │
+  │  "Login to <site domain> |     │
+  │   nonce: <base64 nonce>"       │
   │                                │
-  │  NOTE: ADR-036 signing skipped │
-  │  (Adena UNSUPPORTED_TYPE)      │
-  │                                │
-  │── GetToken(info, "") ─────────►│  Validate challenge
-  │◄─ Token (address, expiry) ─────│  → derive address from pubkey or
-  │                                │    use direct address
-  │                                │  → server-signed token (24h)
+  │── GetToken(info, signature) ──►│  Validate challenge; rebuild the doc
+  │                                │  for each MEMBA_LOGIN_DOMAINS entry
+  │                                │  and verify the signature; mark the
+  │                                │  nonce used (adena_used_nonces)
+  │◄─ Token (address, chain, 24h) ─│
   │                                │
   │── Any RPC(auth_token: Token) ─►│  ValidateToken() on each call
 ```
 
-> **Security note**: ADR-036 `sign/MsgSignData` is not supported by the Adena wallet
-> (returns `UNSUPPORTED_TYPE`). Auth relies on the server-validated challenge (nonce +
-> expiry + server ed25519 signature) and Adena's client-side wallet ownership verification.
-> When `user_pubkey_json` is provided, the address is derived server-side from the public key.
-> When only `user_address` is provided (accounts without on-chain pubkey), the address is
-> trusted from the Adena connection.
+> **Security note**: Adena has no ADR-036 signing, so the login proof is a tx-shaped
+> sign doc that is never broadcast (`backend/internal/auth/login_challenge.go`). The memo
+> names the site domain so the wallet prompt shows where the user signs in. A challenge
+> gives one session: a second `GetToken` with the same signed challenge, also after a
+> restart, is refused with `Unauthenticated`. A token must carry a `chain_id`; one without
+> is refused. In production the server refuses to start while `MEMBA_ALLOW_UNSIGNED_AUTH`
+> is on or `ED25519_SEED` is missing.
 
 ## Key Messages
 
 | Message | Fields |
 |---------|--------|
 | `Challenge` | nonce (bytes), expiration (RFC3339), server_signature |
-| `Token` | nonce (base64), expiration (RFC3339), user_address, server_signature |
-| `TokenRequestInfo` | kind, challenge, user_bech32_prefix, user_pubkey_json (opt), user_address (opt) |
+| `Token` | nonce (base64), expiration (RFC3339), user_address, server_signature, chain_id |
+| `TokenRequestInfo` | kind, challenge, user_bech32_prefix, user_pubkey_json (opt), user_address (opt), chain_id |
 | `Multisig` | chain_id, address, pubkey_json, threshold, members_count, joined, name |
 | `Transaction` | id, chain_id, multisig_address, msgs_json, fee_json, signatures[], final_hash, verified |
 | `Signature` | value, user_address, body_bytes, created_at |

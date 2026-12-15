@@ -176,10 +176,10 @@ func TestAuthenticateStillAcceptsGnoTokens(t *testing.T) {
 	if err != nil || addr != "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5" {
 		t.Fatalf("authenticate = %q, %v", addr, err)
 	}
-	// Legacy token without a chain id (grace path) is unaffected too.
-	legacy := h.makeToken(t, "g1testuser123")
-	if _, err := h.svc.authenticate(legacy); err != nil {
-		t.Fatal(err)
+	// A token without a chain id predates chain binding: refused.
+	legacy := h.evmToken(t, "", "g1testuser123")
+	if _, err := h.svc.authenticate(legacy); err == nil {
+		t.Fatal("chain-less token accepted")
 	}
 }
 

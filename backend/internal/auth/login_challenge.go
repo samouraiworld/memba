@@ -4,6 +4,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -24,11 +27,12 @@ const (
 	LoginFunc = "ProveKeyOwnership"
 )
 
-// LoginChallengeMemo is the canonical memo of the login challenge: the client magic
-// (anti-phishing, shows intent in the wallet) plus the base64 server nonce (binds
-// the signature to this one challenge).
-func LoginChallengeMemo(nonce []byte) string {
-	return ClientMagic + " | nonce: " + base64.StdEncoding.EncodeToString(nonce)
+// LoginChallengeMemo is the canonical memo of the login challenge. It names the
+// site domain the user signs in to, as the wallet prompt shows it, so a user on
+// another domain (a relay phishing page) can see the mismatch; and it carries the
+// base64 server nonce, which binds the signature to this one challenge.
+func LoginChallengeMemo(domain string, nonce []byte) string {
+	return "Login to " + domain + " | nonce: " + base64.StdEncoding.EncodeToString(nonce)
 }
 
 // loginMsg is the sentinel MsgCall, marshaled to match the EXACT doc Adena signs.
@@ -50,11 +54,11 @@ type loginMsg struct {
 }
 
 // LoginChallengeSignBytes reconstructs the gno-canonical sign-bytes of the login
-// challenge for (chainID, userAddress, nonce). The frontend must build a
+// challenge for (domain, chainID, userAddress, nonce). The frontend must build a
 // byte-identical doc for Adena to sign; the backend verifies the user's signature
 // over these bytes. Deterministic in its inputs — never derived from client bytes.
-func LoginChallengeSignBytes(chainID, userAddress string, nonce []byte) ([]byte, error) {
-	in, err := loginChallengeSignDoc(chainID, userAddress, nonce)
+func LoginChallengeSignBytes(domain, chainID, userAddress string, nonce []byte) ([]byte, error) {
+	in, err := loginChallengeSignDoc(domain, chainID, userAddress, nonce)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +67,7 @@ func LoginChallengeSignBytes(chainID, userAddress string, nonce []byte) ([]byte,
 
 // loginChallengeSignDoc builds the document itself, so verification can render
 // it in either fee shape without rebuilding the message by hand.
-func loginChallengeSignDoc(chainID, userAddress string, nonce []byte) (SignDocInput, error) {
+func loginChallengeSignDoc(domain, chainID, userAddress string, nonce []byte) (SignDocInput, error) {
 	msg, err := json.Marshal(loginMsg{
 		Type:       "/vm.m_call",
 		Caller:     userAddress,
@@ -87,25 +91,66 @@ func loginChallengeSignDoc(chainID, userAddress string, nonce []byte) (SignDocIn
 		GasFeeAmount: 1,
 		GasFeeDenom:  "ugnot",
 		Msgs:         []json.RawMessage{msg},
-		Memo:         LoginChallengeMemo(nonce),
+		Memo:         LoginChallengeMemo(domain, nonce),
 	}, nil
 }
 
 // VerifyLoginChallengeSignature verifies sigBase64 over the reconstructed login
-// challenge sign-bytes for the given user. Returns an error on any failure.
-func VerifyLoginChallengeSignature(pubKey interface{ VerifySignature(msg, sig []byte) bool }, chainID, userAddress string, nonce []byte, sigBase64 string) error {
+// challenge sign-bytes for the given user, with the memo naming one of domains.
+// It returns the domain the signature was made for, or an error when it verifies
+// for none of them.
+func VerifyLoginChallengeSignature(pubKey interface{ VerifySignature(msg, sig []byte) bool }, domains []string, chainID, userAddress string, nonce []byte, sigBase64 string) (string, error) {
 	sig, err := base64.StdEncoding.DecodeString(sigBase64)
 	if err != nil {
-		return errors.Wrap(err, "failed to decode user signature")
+		return "", errors.Wrap(err, "failed to decode user signature")
 	}
-	in, err := loginChallengeSignDoc(chainID, userAddress, nonce)
-	if err != nil {
-		return errors.Wrap(err, "failed to build login challenge sign bytes")
+	for _, domain := range domains {
+		in, err := loginChallengeSignDoc(domain, chainID, userAddress, nonce)
+		if err != nil {
+			return "", errors.Wrap(err, "failed to build login challenge sign bytes")
+		}
+		// Either fee rendering is accepted: wallets move to the gnolang/gno#6173
+		// shape on their own schedule, and the chain itself takes both.
+		if VerifySignDocSignature(pubKey, in, sig) {
+			return domain, nil
+		}
 	}
-	// Either fee rendering is accepted: wallets move to the gnolang/gno#6173
-	// shape on their own schedule, and the chain itself takes both.
-	if !VerifySignDocSignature(pubKey, in, sig) {
-		return errors.New("invalid user signature")
+	return "", errors.New("invalid user signature")
+}
+
+// DefaultLoginDomain is the domain a login memo names when the server lists
+// none (LoginDomainsEnv unset): memba's canonical origin.
+const DefaultLoginDomain = "memba.club"
+
+// LoginDomainsEnv lists the site domains a login memo may name, comma
+// separated: host names with an optional port, as a browser reports
+// window.location.host (for example "memba.club,localhost:5173").
+const LoginDomainsEnv = "MEMBA_LOGIN_DOMAINS"
+
+// loginDomainRE is a lower-case host name with an optional port. It keeps out
+// anything that could change how the memo reads (spaces, "|", schemes, paths).
+var loginDomainRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+
+// ParseLoginDomains reads a LoginDomainsEnv value. Entries are trimmed and
+// lower-cased; blanks are dropped; duplicates are kept once. An empty value
+// gives DefaultLoginDomain. An entry that is not a host name, with an optional
+// port, is an error: the server must not start with a list it cannot honour.
+func ParseLoginDomains(raw string) ([]string, error) {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		d := strings.ToLower(strings.TrimSpace(part))
+		if d == "" {
+			continue
+		}
+		if !loginDomainRE.MatchString(d) {
+			return nil, fmt.Errorf("%s: invalid domain %q (want a host name with an optional port)", LoginDomainsEnv, d)
+		}
+		if !slices.Contains(out, d) {
+			out = append(out, d)
+		}
 	}
-	return nil
+	if len(out) == 0 {
+		return []string{DefaultLoginDomain}, nil
+	}
+	return out, nil
 }

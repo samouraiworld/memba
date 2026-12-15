@@ -23,7 +23,8 @@ go run ./cmd/memba
 | `PORT` | `8080` | HTTP port |
 | `DB_PATH` | `./memba.db` | SQLite database path |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated allowed origins |
-| `ED25519_SEED` | *(generated)* | 64 hex chars (32 bytes) for persistent auth keypair |
+| `ED25519_SEED` | *(generated)* | 64 hex chars (32 bytes) for persistent auth keypair. Required in production: on Fly (`FLY_APP_NAME` set) the server refuses to start without it |
+| `MEMBA_LOGIN_DOMAINS` | `memba.club` | Comma-separated site domains a login memo may name (`Login to <domain> \| nonce: …`), as the browser reports `window.location.host`. For local dev: `localhost:5173` |
 
 > **Tip:** On first run without `ED25519_SEED`, the server logs the generated seed. Copy it to your env for persistent tokens across restarts.
 

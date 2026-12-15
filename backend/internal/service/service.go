@@ -40,6 +40,9 @@ type MultisigService struct {
 	// separated) to serve multiple chains during a transition (e.g. test12->test13)
 	// so flipping the frontend default doesn't 401 the other chain's sessions.
 	acceptedChainIDs []string
+	// loginDomains are the site domains a Gno login memo may name (env
+	// MEMBA_LOGIN_DOMAINS). Empty means auth.DefaultLoginDomain.
+	loginDomains []string
 	// verifyOnChainQuest is a test seam for server-side quest verification.
 	// nil in production (the real defaultVerifyOnChainQuest is used); tests
 	// inject a deterministic stub so they never hit the network. See quest_verify.go.
@@ -159,6 +162,12 @@ func NewMultisigService(db *sql.DB) (*MultisigService, error) {
 		slog.Warn("GNO_CHAIN_ID not set — auth tokens will be issued in legacy chainless mode (24h grace, then required)")
 	}
 
+	loginDomains, err := auth.ParseLoginDomains(os.Getenv(auth.LoginDomainsEnv))
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("auth: login memo domains", "domains", loginDomains)
+
 	acceptedChainIDs := parseAcceptedChainIDs(os.Getenv("MEMBA_ACCEPTED_CHAIN_IDS"), chainID)
 	if len(acceptedChainIDs) == 0 {
 		// F-29b: this is not "chain checking is off", it is "EVERY chain is
@@ -179,6 +188,7 @@ func NewMultisigService(db *sql.DB) (*MultisigService, error) {
 		privateKey:       privateKey,
 		chainID:          chainID,
 		acceptedChainIDs: acceptedChainIDs,
+		loginDomains:     loginDomains,
 		homeCached:       make(map[string]*membav1.HomeSnapshot),
 		homeCachedAt:     make(map[string]time.Time),
 		homeQuery:        abciQuery,

@@ -50,7 +50,7 @@ func ledgerShapeLoginBytes(t *testing.T, chainID, userAddress string, nonce []by
 			"gas":    "0",
 		},
 		"msgs": []json.RawMessage{msg},
-		"memo": LoginChallengeMemo(nonce),
+		"memo": LoginChallengeMemo(DefaultLoginDomain, nonce),
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {
@@ -83,7 +83,7 @@ func TestVerifyLoginChallenge_AcceptsLedgerShapeSignature(t *testing.T) {
 		t.Fatalf("sign: %v", err)
 	}
 
-	err = VerifyLoginChallengeSignature(pub, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig))
+	_, err = VerifyLoginChallengeSignature(pub, []string{DefaultLoginDomain}, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig))
 	if err != nil {
 		t.Fatalf("login signature made over the Ledger-shape rendering must verify, got: %v", err)
 	}
@@ -99,7 +99,7 @@ func TestVerifyLoginChallenge_StillAcceptsLegacySignature(t *testing.T) {
 
 	// A wallet that has NOT moved yet signs the legacy document. This must keep
 	// working; it is the case every wallet is in today.
-	payload, err := LoginChallengeSignBytes(chainID, user, nonce)
+	payload, err := LoginChallengeSignBytes(DefaultLoginDomain, chainID, user, nonce)
 	if err != nil {
 		t.Fatalf("build legacy sign bytes: %v", err)
 	}
@@ -108,7 +108,7 @@ func TestVerifyLoginChallenge_StillAcceptsLegacySignature(t *testing.T) {
 		t.Fatalf("sign: %v", err)
 	}
 
-	if err := VerifyLoginChallengeSignature(pub, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig)); err != nil {
+	if _, err := VerifyLoginChallengeSignature(pub, []string{DefaultLoginDomain}, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig)); err != nil {
 		t.Fatalf("legacy login signature must still verify, got: %v", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestVerifyLoginChallenge_RejectsSignatureOverADifferentDocument(t *testing.
 
 	// Accepting two renderings must not mean accepting anything. A signature over
 	// a DIFFERENT nonce must still be refused under both.
-	other, err := LoginChallengeSignBytes(chainID, user, []byte("ffffffffffffffff"))
+	other, err := LoginChallengeSignBytes(DefaultLoginDomain, chainID, user, []byte("ffffffffffffffff"))
 	if err != nil {
 		t.Fatalf("build sign bytes: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestVerifyLoginChallenge_RejectsSignatureOverADifferentDocument(t *testing.
 		t.Fatalf("sign: %v", err)
 	}
 
-	if err := VerifyLoginChallengeSignature(pub, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig)); err == nil {
+	if _, err := VerifyLoginChallengeSignature(pub, []string{DefaultLoginDomain}, chainID, user, nonce, base64.StdEncoding.EncodeToString(sig)); err == nil {
 		t.Fatal("a signature over a different challenge must be rejected under both renderings")
 	}
 }
@@ -142,7 +142,7 @@ func TestLedgerAndLegacyRenderingsAreDistinct(t *testing.T) {
 	user := "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5"
 	nonce := []byte("0123456789abcdef")
 
-	legacy, err := LoginChallengeSignBytes(chainID, user, nonce)
+	legacy, err := LoginChallengeSignBytes(DefaultLoginDomain, chainID, user, nonce)
 	if err != nil {
 		t.Fatalf("legacy: %v", err)
 	}

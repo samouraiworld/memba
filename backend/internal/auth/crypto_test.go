@@ -240,26 +240,19 @@ func TestTokenChainBinding(t *testing.T) {
 	}
 }
 
-// TestTokenChainBindingLegacyGrace covers the 24h transition window where
-// older clients haven't started sending chain_id yet. A token with empty
-// ChainId must still be accepted when the server has a configured chain
-// (logged for monitoring, but not rejected).
-func TestTokenChainBindingLegacyGrace(t *testing.T) {
+// TestTokenChainBindingLegacyRefused: a token without chain_id (issued before
+// chain binding) is refused, whatever the server's accepted set.
+func TestTokenChainBindingLegacyRefused(t *testing.T) {
 	pub, priv := generateTestKeypair(t)
 
 	tokLegacy, err := makeTestToken(priv, time.Hour, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	// Server expects test12; token is legacy (empty). Grace accept.
-	if err := ValidateToken(pub, tokLegacy, "test12"); err != nil {
-		t.Fatalf("legacy-grace token rejected: %v", err)
-	}
-
-	// Server also legacy (no GNO_CHAIN_ID set): accept.
-	if err := ValidateToken(pub, tokLegacy, ""); err != nil {
-		t.Fatalf("legacy/legacy token rejected: %v", err)
+	for _, accepted := range [][]string{{"test12"}, {""}, nil} {
+		if err := ValidateToken(pub, tokLegacy, accepted...); err == nil {
+			t.Fatalf("chain-less token accepted (accepted set %q)", accepted)
+		}
 	}
 }
 
@@ -309,7 +302,7 @@ func TestSessionRejectStrictByDefault(t *testing.T) {
 		"session_pubkey": "future-adena-session-blob"
 	}`
 
-	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", "test12")
+	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", testLogin("test12"))
 	if err == nil {
 		t.Fatal("AUTH-SESSION-REJECT-01 regression: TokenRequestInfo with unknown field was accepted")
 	}
@@ -337,7 +330,7 @@ func TestSessionRejectOptInRelaxes(t *testing.T) {
 		"session_pubkey": "future-adena-session-blob"
 	}`
 
-	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", "test12")
+	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", testLogin("test12"))
 	if err == nil {
 		// Shouldn't happen — the pubkey value is bogus base64, downstream will fail.
 		t.Fatal("expected downstream error (invalid pubkey or missing challenge), got nil")
@@ -363,7 +356,7 @@ func TestSessionRejectLegacyClientUnaffected(t *testing.T) {
 		"chain_id": "test12"
 	}`
 
-	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", "test12")
+	_, err := MakeToken(priv, nil, time.Hour, infoJSON, "", testLogin("test12"))
 	if err == nil {
 		// Same as above: the bogus pubkey will trip a downstream check.
 		t.Fatal("expected downstream error on bogus pubkey, got nil")

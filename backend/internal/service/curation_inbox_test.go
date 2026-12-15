@@ -662,6 +662,13 @@ func TestValidateRESTTokenIdentity_ReturnsTokenChain(t *testing.T) {
 		}
 		token.ServerSignature = base64.StdEncoding.EncodeToString(ed25519.Sign(h.svc.privateKey, unsigned))
 		addr, got, err := h.svc.ValidateRESTTokenIdentity(protojson.Format(token))
+		if chain == "" {
+			// A token without a chain predates chain binding: refused.
+			if err == nil {
+				t.Fatalf("chain-less token accepted as (%q, %q)", addr, got)
+			}
+			continue
+		}
 		if err != nil || addr != "g1founder" || got != chain {
 			t.Fatalf("chain %q: got (%q, %q, %v)", chain, addr, got, err)
 		}
