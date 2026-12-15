@@ -24,6 +24,9 @@ Full changelogs are split by version range for easier navigation:
 
 - Startup quarantines corrupt SQLite files and atomically promotes a replica only after checking its integrity and core tables. An empty first boot requires explicit opt-in and a successful replica lookup. After quarantine, every retry requires a valid replica.
 - The backend and both build stages now use Go 1.26.12 for GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7039 and GO-2026-7037. Upgraded to `golang.org/x/net@v0.64.0` and `github.com/klauspost/compress@v1.20.2` (GHSA-fpmh-frq8-7rj8).
+### gno v1.9.0 semantics readiness (2026-12-14)
+- Added user-friendly error translations for governance account and session key freezes (`auth:p:frozen_addrs`, gnolang/gno#6520).
+- Added regression tests separating Memba's 7-key native multisig product cap from gno v1.9.0's upstream key-bound headroom (#6602) and guarding Memba Gno templates against builtin/`cur` declaration rebinding (#6208).
 
 ### Gno v1.9.0 (2026-12-15)
 

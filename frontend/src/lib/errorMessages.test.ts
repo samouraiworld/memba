@@ -240,6 +240,25 @@ describe("friendlyError", () => {
         expect(msg).toContain("can't approve your own")
     })
 
+    // ── Governance account freeze (gnolang/gno#6520, v1.9.0) ───
+    it("translates frozen account error from auth:p:frozen_addrs", () => {
+        const msg = friendlyError("account g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5 is frozen")
+        expect(msg).toContain("frozen by network governance")
+        expect(msg).toContain("auth:p:frozen_addrs")
+    })
+
+    it("translates frozen session key error from auth:p:frozen_addrs", () => {
+        const msg = friendlyError("session key g1us8428u2a5satrlxzagqqa5m6vmuze025anjlj is frozen")
+        expect(msg).toContain("session key has been frozen")
+    })
+
+    it("does not misclassify non-address frozen phrases as governance account freeze", () => {
+        const msg = friendlyError("account balance is frozen")
+        expect(msg).not.toContain("frozen by network governance")
+        expect(msg).not.toContain("auth:p:frozen_addrs")
+        expect(msg).toBe("account balance is frozen")
+    })
+
     // ── Backend HTTP errors (v2.25.1) ────────────────────
     it("translates 429 rate limit response", () => {
         const msg = friendlyError("429 Too Many Requests")
