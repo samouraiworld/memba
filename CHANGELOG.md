@@ -32,6 +32,9 @@ Full changelogs are split by version range for easier navigation:
 
 - Both template CI lanes pin Gno `v1.9.0` (`fc88fda087bf7cc548bf725bde006feff7643ce9`), the release that `onyx-1` resumed on at block 1861503 and `gnoland-1` resumed on at block 2300803. The backend SDK and the Docker image’s `gnokey` use the same release.
 - Generated agent realms use `capability` as a loop variable to avoid shadowing the `cap` built-in (gnolang/gno#6208).
+### Memba OS Validators
+
+- Monitor the active validator set at `/os/validators`. Open the Managed Validator deployment preview at `/os/validators/deploy` to explore plans, signer custody and operations in a four-step wizard. The dry run runs locally without payment, wallet signing or cloud provisioning.
 
 ### Security and CI fixes (2026-12-09)
 - Both dependency trees now use cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The frontend updates DOMPurify to 3.5.1 (CVE-2026-144292, CVE-2026-140391), viem to 2.58.10 with ws 8.23.1 (GHSA-37g9-w4hg-h9qr), and terser to 5.51.4 (GHSA-6jpm-p5cq-9q44).
