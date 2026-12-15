@@ -18,7 +18,7 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest"
 import { spawnSync } from "node:child_process"
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 
 import { generateDAOCode, type DAOCreationConfig } from "./daoTemplate"
 import { encodeBech32 } from "./templates/dao/v2/bech32"
@@ -81,30 +81,25 @@ if (!TOOLCHAIN.ok && !REQUIRE_GNO) {
     console.warn(`[dao.v2] SKIPPED — ${TOOLCHAIN.message}`)
 }
 
-/** Commit of the gno sources the toolchain uses: a git checkout, or a Go module cache path. */
-function toolchainCommit(): string {
-    const root = gnoRoot() ?? ""
-    const git = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" })
-    if (git.status === 0 && /^[0-9a-f]{40}$/.test(git.stdout.trim())) return git.stdout.trim()
-    return /-([0-9a-f]{12})(?:\/|$)/.exec(root)?.[1] ?? root
-}
-
 // CI sets GNO_REQUIRED_PIN per lane (gnoland-1, onyx-1).
 it("runs on the gno pin the CI lane requires", () => {
     const required = process.env.GNO_REQUIRED_PIN
     if (!required) return
     expect(TOOLCHAIN.ok, TOOLCHAIN.message).toBe(true)
-    const commit = toolchainCommit()
-    // A pin that upstream later tagged lives in the module cache under its tag (gno@v1.3.0),
-    // not a pseudo-version; ask Go which version the required commit resolves to.
-    const tag = /@(v\d+\.\d+\.\d+)(?:\/|$)/.exec(commit)?.[1]
-    const resolved = tag
-        ? spawnSync("go", ["mod", "download", "-json", `github.com/gnolang/gno@${required}`], { encoding: "utf8" })
-        : undefined
-    const matches = tag
-        ? resolved?.status === 0 && (JSON.parse(resolved.stdout) as { Version?: string }).Version === tag
-        : commit.length >= 12 && required.startsWith(commit.slice(0, 12))
-    expect(matches, `toolchain sources at ${commit}, lane requires ${required}`).toBe(true)
+    expect(required).toMatch(/^[0-9a-f]{40}$/)
+    const root = gnoRoot()
+    if (!root) throw new Error("gno did not report GNOROOT")
+    if (basename(root).startsWith("gno@")) {
+        // Go resolves the full SHA to the cache version, including RC tags and pseudo-versions.
+        const resolved = spawnSync("go", ["mod", "download", "-json", `github.com/gnolang/gno@${required}`], { encoding: "utf8" })
+        expect(resolved.status, resolved.stderr || resolved.stdout).toBe(0)
+        const { Version } = JSON.parse(resolved.stdout) as { Version: string }
+        expect(basename(root)).toBe(`gno@${Version}`)
+    } else {
+        const git = spawnSync("git", ["-C", root, "rev-parse", "HEAD"], { encoding: "utf8" })
+        expect(git.status, git.stderr).toBe(0)
+        expect(git.stdout.trim()).toBe(required)
+    }
 })
 
 let workdir = ""

@@ -55,13 +55,11 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pinned gno toolchain (master SHA). Releases through v1.1.0 predate the
+  # Pinned gno toolchains. Releases through v1.1.0 predate the
   # interrealm-v2 stdlib layout (`chain/runtime/unsafe`) and CANNOT type-check
   # the templates — the pin must be a commit that has it. The go-installed
   # binary resolves GNOROOT to its own module cache, which ships the full
   # stdlibs + examples, so no GNOROOT env or repo checkout is needed.
-  # Verified locally against this exact SHA (probe + 6 templates + negative
-  # control).
   #
   # 🔴 BUMPING THIS IS NOT A CHORE — READ FIRST. The probe runs in BOTH
   # directions: it fails the job if the pinned gno is too OLD to lint
@@ -71,8 +69,7 @@ env:
   # THE PINS MUST TRACK THE CHAINS WE DEPLOY TO. A pin no live chain runs makes
   # this gate green against an ABI that does not exist on-chain — which is
   # exactly how the two breaks below once stayed hidden. One lane per chain:
-  # gnoland-1 (mainnet) and onyx-1 (the testnet). The onyx pin is 21 commits
-  # ahead of mainnet's, so a green lane says nothing about the other chain.
+  # gnoland-1 (mainnet) and onyx-1 (the testnet).
   #
   # Two BREAKING toolchain changes a stale pin once hid, both satisfied:
   #   1. `avl.Tree.Get` returns a SINGLE value (was `(any, bool)`) —
@@ -89,9 +86,10 @@ env:
   # GNO_PIN is the gnoland-1 (mainnet) pin. It is parsed by
   # frontend/src/test/gnoToolchain.ts (`declaredGnoPin`) so the drift message
   # can quote the real SHA. Keep it a plain hex literal.
-  GNO_PIN: 31b6650a100d9baf14e7669f8f0df924f1f841e0
-  # The onyx-1 pin: tag chain/onyx, the testnet's genesis commit.
-  GNO_PIN_ONYX: 5cdbc25fcde0b7569911a4e308ae5d2f6e96c399
+  # gnoland-1 upgraded to v1.9.0 at block 2300803.
+  GNO_PIN: fc88fda087bf7cc548bf725bde006feff7643ce9
+  # onyx-1 upgraded to v1.9.0 at block 1861503.
+  GNO_PIN_ONYX: fc88fda087bf7cc548bf725bde006feff7643ce9
 
 jobs:
   gno-test:

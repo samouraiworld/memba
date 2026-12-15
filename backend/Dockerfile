@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 go build -ldflags="-s -w -X main.appVersion=${APP_VERSION}" -o
 # It's inert unless MEMBA_ARCADE_ATTESTER_ENABLED + the key are set.
 FROM golang:1.26.12-alpine AS gnokey
 RUN apk add --no-cache git
-RUN go install github.com/gnolang/gno/gno.land/cmd/gnokey@v1.8.0
+RUN go install github.com/gnolang/gno/gno.land/cmd/gnokey@v1.9.0
 
 # Litestream stage
 FROM litestream/litestream:0.3.13 AS litestream
