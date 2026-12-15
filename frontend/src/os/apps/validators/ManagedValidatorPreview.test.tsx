@@ -85,8 +85,11 @@ describe("Managed Validator Preview", () => {
 
     it("keeps Sandbox on Onyx and validates a moniker before leaving custody", () => {
         enterPreview()
+        const choices = within(screen.getByRole("group", { name: "Network" }))
+        expect(choices.getAllByRole("radio")).toHaveLength(2)
+        expect(choices.getByRole("radio", { name: /onyx-1/ })).toBeChecked()
         fireEvent.click(radio(/^Sandbox$/))
-        fireEvent.click(radio(/Mainnet/))
+        fireEvent.click(choices.getByRole("radio", { name: /Mainnet.*gnoland-1/ }))
         expect(screen.getByText(/GovDAO onboarding requires a sponsor/)).toBeVisible()
         expect(radio(/^Sandbox$/)).toBeDisabled()
         expect(radio(/Managed Validator/)).toBeChecked()

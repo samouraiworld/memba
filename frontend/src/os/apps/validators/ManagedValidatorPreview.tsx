@@ -1,9 +1,17 @@
 import { useEffect, useId, useRef, useState } from "react"
+import { VISIBLE_NETWORKS } from "../../../lib/config"
+import { LOCAL_NETWORK_KEY } from "../../../lib/localNetwork"
 import { Toggle } from "../../kit/Toggle"
 import "./managedValidatorPreview.css"
 
+// The managed preview offers public networks, with a testnet first for rehearsal.
+const networks = Object.entries(VISIBLE_NETWORKS)
+    .filter(([key]) => key !== LOCAL_NETWORK_KEY)
+    .map(([, network]) => network)
+    .sort((a, b) => Number(!!b.isTestnet) - Number(!!a.isTestnet))
+
 const plans = {
-    sandbox: { name: "Sandbox", price: 99, topology: "DEV1-S · Onyx testnet", features: "gno-node-supervisor, gnomonitoring and an automatic spend cap." },
+    sandbox: { name: "Sandbox", price: 99, topology: "DEV1-S · Testnet sandbox", features: "gno-node-supervisor, gnomonitoring and an automatic spend cap." },
     starter: { name: "Starter Node", price: 129, topology: "PLAY2 · Full / Sentry node", features: "RPC access, snapshots and uptime alerts." },
     managed: { name: "Managed Validator", price: 199, topology: "Dedicated PRO2 · Private VLAN", features: "Isolated gnokms signer with double-sign protection and 24/7 Discord or Telegram alerts." },
     ha: { name: "Managed HA", price: 299, topology: "PRO2-XS validator + dedicated Sentry", features: "Multi-AZ failover readiness and a priority incident SLA." },
@@ -11,8 +19,6 @@ const plans = {
 } as const
 type Tier = keyof typeof plans
 const tiers = Object.keys(plans) as Tier[]
-const networks = ["onyx-1", "gnoland-1"] as const
-type Network = typeof networks[number]
 const channels = ["Discord", "Slack", "Telegram"] as const
 const steps = [
     ["Plan", "Plan & Network"],
@@ -63,7 +69,7 @@ function Simulation({ signer, alerts }: { signer: string | null; alerts: boolean
 
 export default function ManagedValidatorPreview({ onExit }: { onExit: () => void }) {
     const [step, setStep] = useState(0)
-    const [network, setNetwork] = useState<Network>("onyx-1")
+    const [network, setNetwork] = useState(networks[0])
     const [tier, setTier] = useState<Tier>("managed")
     const [signer, setSigner] = useState(managedSigner)
     const [moniker, setMoniker] = useState("")
@@ -95,7 +101,7 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
     }
     function reset() {
         setStep(0)
-        setNetwork("onyx-1")
+        setNetwork(networks[0])
         setTier("managed")
         setSigner(managedSigner)
         setMoniker("")
@@ -122,21 +128,21 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
             <h2 id={id + "-step"} ref={heading} tabIndex={-1}>{steps[step][1]}</h2>
             {step === 0 && <>
                 <fieldset><legend>Network</legend>
-                    <div className="mv-options">{networks.map(value => <label className="mv-choice" key={value}>
+                    <div className="mv-options">{networks.map(value => <label className="mv-choice" key={value.chainId}>
                         <input type="radio" name={id + "-network"} checked={value === network} onChange={() => {
                             setNetwork(value)
-                            if (value === "gnoland-1" && tier === "sandbox") setTier("managed")
+                            if (!value.isTestnet && tier === "sandbox") setTier("managed")
                         }} />
-                        <span><strong>{value === "onyx-1" ? "Testnet Sandbox" : "Mainnet"}</strong><small>{value}</small></span>
+                        <span><strong>{value.isTestnet ? "Testnet Sandbox" : "Mainnet"}</strong><small>{value.chainId}</small></span>
                     </label>)}</div>
-                    {network === "gnoland-1" && <p className="mv-caution">Mainnet validators start as candidates. GovDAO onboarding requires a sponsor, and election is not guaranteed.</p>}
+                    {!network.isTestnet && <p className="mv-caution">Mainnet validators start as candidates. GovDAO onboarding requires a sponsor, and election is not guaranteed.</p>}
                 </fieldset>
                 <fieldset><legend>B2B plan · Scaleway fr-par</legend>
                     <div className="mv-plans">{tiers.map(key => {
                         const item = plans[key]
                         return <label className="mv-choice mv-plan" key={key}>
                             <input type="radio" name={id + "-plan"} aria-label={item.name} aria-describedby={id + "-" + key}
-                                checked={tier === key} disabled={key === "sandbox" && network !== "onyx-1"}
+                                checked={tier === key} disabled={key === "sandbox" && !network.isTestnet}
                                 onChange={() => setTier(key)} />
                             <span id={id + "-" + key}><strong>{item.name}</strong>{key === "managed" && <em>Recommended</em>}
                                 <b>{item.price} € HT/mois</b><small>{item.topology}</small><small>{item.features}</small>
@@ -184,7 +190,7 @@ export default function ManagedValidatorPreview({ onExit }: { onExit: () => void
                     <div className="mv-estimate"><div><small>Monthly B2B estimate</small><strong>{plan.price} € HT/mois</strong></div><b>{plan.name}</b></div>
                     <dl>
                         <dt>Topology</dt><dd>Scaleway fr-par · {plan.topology}</dd>
-                        <dt>Network</dt><dd>{network}{network === "gnoland-1" && signs && " · GovDAO sponsorship and election required"}</dd>
+                        <dt>Network</dt><dd>{network.chainId}{!network.isTestnet && signs && " · GovDAO sponsorship and election required"}</dd>
                         <dt>Moniker</dt><dd>{moniker.trim()}</dd>
                         {contact.trim() && <><dt>Operator contact</dt><dd>{contact.trim()}</dd></>}
                         <dt>Consensus signer</dt><dd>{signs ? signer : "None · Full / Sentry node"}</dd>
