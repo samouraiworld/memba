@@ -16,7 +16,7 @@
   --eco-val-bg: var(--os-warn-bg);
   --eco-sdk: color-mix(in srgb, var(--os-acc-ink) 55%, var(--os-ok));
   --eco-sdk-bg: color-mix(in srgb, var(--eco-sdk) 12%, transparent);
-  --eco-backend: color-mix(in srgb, var(--os-acc) 75%, var(--os-warn));
+  --eco-backend: color-mix(in srgb, var(--os-acc-ink) 75%, var(--os-warn));
   --eco-backend-bg: color-mix(in srgb, var(--eco-backend) 12%, transparent);
 
   display: grid;
