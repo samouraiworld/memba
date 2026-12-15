@@ -126,7 +126,7 @@ export const LAYER_TITLES: Record<string, string> = {
     "apps-memba": "Apps & Memba OS",
     frontend: "Memba OS Shell",
     backend: "Backend & Identity",
-    realms: "Mainnet Realms",
+    realms: "Deployed Realms",
 }
 
 export function matchesLens(node: ArchifyNode, lens: string): boolean {

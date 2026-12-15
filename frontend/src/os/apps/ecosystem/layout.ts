@@ -197,7 +197,7 @@ export function computeCanvasLayout(mapId: MapId, model: ArchifyModel): CanvasLa
         : [
             { id: "frontend", title: "Layer 1 · Memba OS Desktop Frontend", layer: "frontend", x: 32, y: 20, w: 1056, h: 160 },
             { id: "backend", title: "Layer 2 · Go ConnectRPC Backend & Auth Bridge", layer: "backend", x: 32, y: 202, w: 1056, h: 160 },
-            { id: "realms", title: "Layer 3 · Deployed Mainnet Gno Realms (30 total)", layer: "realms", x: 32, y: 386, w: 1056, h: 164, isCoreHub: true },
+            { id: "realms", title: `Layer 3 · Deployed Gno Realms (${model.nodes.filter((n) => n.kind === "realm").length} total)`, layer: "realms", x: 32, y: 386, w: 1056, h: 164, isCoreHub: true },
         ]
 
     return {

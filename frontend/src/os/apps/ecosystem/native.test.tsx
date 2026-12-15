@@ -5,10 +5,11 @@ import { computeCanvasLayout } from "./layout"
 import gnoData from "./data/gno-ecosystem.architecture.json"
 import membaData from "./data/memba-platform.architecture.json"
 import type { ArchifyModel } from "./types"
+import { selectableOsNetworks } from "../../shell/network"
 import type { OsSession } from "../../shell/useOsSession"
 
 const mockSession = {
-    network: { key: "mainnet", chainId: "gnoland-1", label: "Mainnet", family: "gno" },
+    network: selectableOsNetworks()[0],
 } as unknown as OsSession
 
 function renderEco(section: string | null = null) {

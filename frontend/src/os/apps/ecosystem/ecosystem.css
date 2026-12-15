@@ -14,10 +14,10 @@
   --eco-app-bg: var(--os-chip);
   --eco-val: var(--os-warn);
   --eco-val-bg: var(--os-warn-bg);
-  --eco-sdk: #0e7490;
-  --eco-sdk-bg: rgba(14, 116, 144, 0.11);
-  --eco-backend: #6d28d9;
-  --eco-backend-bg: rgba(109, 40, 217, 0.1);
+  --eco-sdk: color-mix(in srgb, var(--os-acc-ink) 55%, var(--os-ok));
+  --eco-sdk-bg: color-mix(in srgb, var(--eco-sdk) 12%, transparent);
+  --eco-backend: color-mix(in srgb, var(--os-acc) 75%, var(--os-warn));
+  --eco-backend-bg: color-mix(in srgb, var(--eco-backend) 12%, transparent);
 
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
@@ -25,13 +25,6 @@
   min-height: 0;
   color: var(--os-ink);
   font-family: var(--os-font);
-}
-
-.memba-os[data-os-theme="dark"] .os-eco {
-  --eco-sdk: #38bdf8;
-  --eco-sdk-bg: rgba(56, 189, 248, 0.14);
-  --eco-backend: #a78bfa;
-  --eco-backend-bg: rgba(167, 139, 250, 0.14);
 }
 
 /* Layer tone mapping */
@@ -203,14 +196,14 @@
   border-radius: 16px;
   border: 1px solid var(--os-line);
   background: var(--os-glass);
-  box-shadow: 0 4px 18px rgba(15, 25, 70, 0.05);
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--os-ink) 6%, transparent);
   pointer-events: none;
 }
 
 .memba-os .os-eco-zone.is-core-hub {
   border: 1.5px solid var(--tone);
   background: linear-gradient(160deg, var(--tone-bg), var(--os-glass) 58%);
-  box-shadow: 0 12px 34px rgba(11, 104, 78, 0.14);
+  box-shadow: 0 12px 34px color-mix(in srgb, var(--tone) 16%, transparent);
 }
 
 .memba-os .os-eco-zone-head {
@@ -312,7 +305,7 @@
   color: var(--os-ink);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 3px 10px rgba(15, 25, 70, 0.06);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--os-ink) 7%, transparent);
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease, opacity 0.16s ease;
   overflow: hidden;
 }
@@ -320,14 +313,14 @@
 .memba-os .os-eco-node:hover {
   transform: translateY(-2px);
   border-color: var(--tone, var(--os-acc));
-  box-shadow: 0 8px 20px rgba(59, 91, 219, 0.14);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--os-acc) 16%, transparent);
   z-index: 4;
 }
 
 .memba-os .os-eco-node.is-featured {
   border-color: var(--os-acc);
   background: linear-gradient(155deg, var(--os-opaque) 45%, var(--os-chip) 100%);
-  box-shadow: 0 8px 22px rgba(59, 91, 219, 0.16);
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--os-acc) 18%, transparent);
 }
 
 .memba-os .os-eco-node.is-core {
@@ -337,7 +330,7 @@
 .memba-os .os-eco-node.is-selected {
   outline: 2px solid var(--tone, var(--os-acc));
   outline-offset: 2px;
-  box-shadow: 0 10px 26px rgba(59, 91, 219, 0.24);
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--os-acc) 24%, transparent);
   z-index: 6;
 }
 
@@ -446,7 +439,7 @@
   background: var(--os-glass);
   -webkit-backdrop-filter: var(--os-blur);
   backdrop-filter: var(--os-blur);
-  box-shadow: 0 4px 14px rgba(15, 25, 70, 0.14);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--os-ink) 14%, transparent);
 }
 
 .memba-os .os-eco-zoom button {
