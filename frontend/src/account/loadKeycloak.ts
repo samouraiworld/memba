@@ -64,9 +64,10 @@ function ensurePromiseWithResolvers(): void {
     })
 }
 
-/** Where sign-in and sign-out come back to: this page, without its fragment. */
+/** Where sign-in and sign-out come back to: this page, without its query or
+ *  fragment, so neither travels to the sign-in host or lands in its logs. */
 function currentPage(): string {
-    return window.location.origin + window.location.pathname + window.location.search
+    return window.location.origin + window.location.pathname
 }
 
 export async function loadKeycloak(settings: KeycloakSettings): Promise<AccountClient> {

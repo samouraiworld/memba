@@ -19,7 +19,7 @@ const kc = vi.hoisted(() => ({
 vi.mock("keycloak-js", () => ({ default: vi.fn(function Keycloak() { return kc }) }))
 
 const SETTINGS = { url: "https://auth.kodera.io", realm: "samourai-app", clientId: "memba-web" }
-const here = () => window.location.origin + "/mainnet/alerts?tab=1"
+const here = () => window.location.origin + "/mainnet/alerts"
 
 beforeEach(() => {
     vi.mocked(Keycloak).mockClear()
