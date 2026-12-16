@@ -70,6 +70,11 @@ func (w *WalletSessions) ClaimWalletSession(ctx context.Context, keycloakIDToken
 	if lifetime <= 0 {
 		return "", "", errors.New("idp: wallet session lifetime must be positive")
 	}
+	// The ID token is a bearer credential here: whoever presents it while its
+	// pending session is claimable gets the memba session. The frontend must
+	// exchange it at once and never store it; the exchange is one-time (the
+	// row turns minted) and bounded by adena_auth_time, at most
+	// adenaProofMaxAge (5 min) after the wallet signed.
 	id, err := w.kc.Verify(ctx, keycloakIDToken)
 	if err != nil {
 		return "", "", err
