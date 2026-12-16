@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { assertNotesChainContext, assertSafeFlags, assertSecureApiUrls, shouldEnforceFlagGate } from './src/lib/safeFlags'
 import { assertOsFlagAllowed } from './src/os/osBuildGate'
 import { localNetworkEnabled, withLocalRpcInCsp } from './src/lib/localNetwork'
+import { htmlWithKeycloakOrigin, keycloakOrigin } from './scripts/keycloakCsp.mjs'
 import { osIdentityAllowed, osSiteHtml, osManifest, OS_BRAND_FILES, OS_BRAND_PATH, OS_ORIGIN, osDevIconsEnabled, osIconHtml, osDevBrandFile } from './src/os/osSiteIdentity'
 import { buildSitemapXml, SITE_ORIGIN, SITEMAP_NETWORK } from './src/lib/sitemap'
 import { readdirSync } from 'node:fs'
@@ -218,6 +219,21 @@ function localNetworkCspPlugin(mode: string): PluginOption {
   }
 }
 
+// index.html's CSP lists the Keycloak origin of this build's VITE_KEYCLOAK_URL
+// (a staging realm, for example), or none when accounts are off. The deployed
+// netlify.toml CSP gets the same origin from netlify/plugins/keycloak-csp.
+function keycloakCspPlugin(mode: string): PluginOption {
+  let origin: string | null = null
+  return {
+    name: 'memba-keycloak-csp',
+    config(_config, { command }) {
+      const env = { ...loadEnv(mode, '..', 'VITE_'), ...process.env }
+      origin = keycloakOrigin(env.VITE_KEYCLOAK_URL, { requireHttps: command === 'build' })
+    },
+    transformIndexHtml(html, ctx) { return ctx.filename.includes('/labs/') ? html : htmlWithKeycloakOrigin(html, origin) },
+  }
+}
+
 export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode); return {
   envDir: '..', // Load .env from repo root (where all VITE_* vars live)
   // EVM builds only: api-kit's Node-only `import("node-fetch")` resolves to the browser's fetch,
@@ -282,6 +298,7 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
     professionalBrandPlugin(),
     osIdentityPlugin(mode),
     localNetworkCspPlugin(mode),
+    keycloakCspPlugin(mode),
     // PWA: installable manifest + Workbox service worker. SW is OFF in dev
     // (devOptions.enabled:false) so it never affects dev / Playwright / tests.
     // Colors track the real app canvas (--color-k-bg dark = #000000), not a

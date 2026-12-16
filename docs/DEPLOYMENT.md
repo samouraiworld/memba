@@ -92,10 +92,16 @@ VITE_KEYCLOAK_CLIENT_ID = memba-web
 > Each API's CORS must allow every Memba origin (`memba.club`, and `memba.samourai.app` until it redirects).
 > The three `VITE_KEYCLOAK_*` values turn on alerts sign-in with Samourai accounts (Keycloak, public
 > client `memba-web`). Set them for the **Production** deploy context only: deploy previews have no
-> redirect URI on `memba-web`, so accounts stay off there. The CSP in `netlify.toml` and `index.html`
-> must allow `https://auth.kodera.io` in `connect-src` and `frame-src`, and `/silent-check-sso.html`
-> must stay framable by Memba itself (`X-Frame-Options: SAMEORIGIN`). gnomonitoring checks the
-> tokens; the Memba backend holds no secret.
+> redirect URI on `memba-web`, so accounts stay off there. The CSPs in `netlify.toml` and
+> `index.html` are committed with `https://auth.kodera.io` in `connect-src` and `frame-src`; each
+> build puts the origin of its own `VITE_KEYCLOAK_URL` there instead (a staging realm such as
+> `https://auth.staging.kodera.io`, for example), or removes it when accounts are off. The local
+> Netlify build plugin `frontend/netlify/plugins/keycloak-csp` rewrites the `netlify.toml` headers
+> and fails the build on a non-https URL; Vite rewrites `index.html`. No page may be framed
+> (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) except `/silent-check-sso.html`, which Memba
+> itself frames for the silent sign-in check: the edge function of the same name gives it
+> `SAMEORIGIN` and `frame-ancestors 'self'`. gnomonitoring checks the tokens; the Memba backend
+> holds no secret.
 
 ### Backend — Fly.io
 

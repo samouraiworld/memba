@@ -88,10 +88,10 @@ describe('the Samourai sign-in host', () => {
     it('no CSP or config names Clerk or its bot check', () => {
         for (const text of [netlifyToml, indexHtml, configTs]) expect(text).not.toMatch(/clerk|accounts\.(memba\.club|samourai\.app)|challenges\.cloudflare\.com/i)
     })
-    it('only Memba itself may frame Memba pages', () => {
-        expect(netlifyToml).toMatch(/^\s*X-Frame-Options = "SAMEORIGIN"$/m)
-        expect(netlifyToml).not.toMatch(/X-Frame-Options = "DENY"/)
-        expect(netlifyToml).not.toMatch(/frame-ancestors\s+'none'/)
-        expect(netlifyCsp).toMatch(/(^|;)\s*frame-ancestors 'self';/)
+    it('no page may be framed site-wide; the silent check page is the edge function\'s exception', () => {
+        expect(netlifyToml).toMatch(/^\s*X-Frame-Options = "DENY"$/m)
+        expect(netlifyToml).not.toMatch(/X-Frame-Options = "SAMEORIGIN"/)
+        expect(netlifyCsp).toMatch(/(^|;)\s*frame-ancestors 'none';/)
+        expect(netlifyToml).not.toMatch(/for = "\/silent-check-sso\.html"/)
     })
 })
