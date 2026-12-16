@@ -255,14 +255,15 @@ func (s *Server) idToken(g codeGrant, now time.Time) (string, error) {
 		BrokerTxID:        g.RequestID,
 		AdenaAuthTime:     strconv.FormatInt(g.AuthTime, 10),
 	}
+	key := jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: s.cfg.SigningKey, KeyID: s.cfg.KID}}
+	opts := (&jose.SignerOptions{}).WithType("JWT")
 	body, err := json.Marshal(claims)
 	if err != nil {
 		return "", err
 	}
-	signer, err := jose.NewSigner(
-		jose.SigningKey{Algorithm: jose.ES256, Key: jose.JSONWebKey{Key: s.cfg.SigningKey, KeyID: s.cfg.KID}},
-		(&jose.SignerOptions{}).WithType("JWT"),
-	)
+	// The identity outside the keycloak_e2e build tag (idtoken_mutator.go).
+	body = mutateIDToken(body, &key, opts)
+	signer, err := jose.NewSigner(key, opts)
 	if err != nil {
 		return "", err
 	}
