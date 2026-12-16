@@ -43,17 +43,21 @@ export function keycloakOrigin(url, { requireHttps }) {
 }
 
 /**
- * The Keycloak origin of a build's environment: null, like the app's own
- * settings (src/lib/config.ts keycloakSettings), unless the URL, the realm and
- * the client id are all set.
+ * The Keycloak origin of a build's environment: null when none of the URL,
+ * the realm and the client id is set (accounts off, as src/lib/config.ts
+ * keycloakSettings reads it). Throws when only some of them are set.
  *
  * @param {Record<string, string | undefined>} env
  * @param {{ requireHttps: boolean }} options
  * @returns {string | null}
  */
 export function keycloakOriginFromEnv(env, options) {
-    const set = (name) => !!env[name]?.trim()
-    if (!set('VITE_KEYCLOAK_URL') || !set('VITE_KEYCLOAK_REALM') || !set('VITE_KEYCLOAK_CLIENT_ID')) return null
+    const names = ['VITE_KEYCLOAK_URL', 'VITE_KEYCLOAK_REALM', 'VITE_KEYCLOAK_CLIENT_ID']
+    const set = names.filter((name) => !!env[name]?.trim())
+    if (set.length === 0) return null
+    // One or two of the three is a mistake, not a choice: accounts would be
+    // off without anyone noticing.
+    if (set.length !== names.length) throw new Error(`set all of ${names.join(', ')} or none; missing: ${names.filter((n) => !set.includes(n)).join(', ')}`)
     return keycloakOrigin(env.VITE_KEYCLOAK_URL, options)
 }
 

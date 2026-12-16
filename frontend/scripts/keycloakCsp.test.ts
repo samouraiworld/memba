@@ -34,10 +34,12 @@ describe('the Keycloak origin of a build', () => {
         expect(keycloakOrigin('https://auth.staging.kodera.io:8443/auth', { requireHttps: true })).toBe('https://auth.staging.kodera.io:8443')
     })
 
-    it('is none unless the realm and the client id are set too, like the app settings', () => {
+    it('needs all three settings, or none: one or two of them fail the build', () => {
         expect(keycloakOriginFromEnv(env(STAGING), { requireHttps: true })).toBe(STAGING)
-        expect(keycloakOriginFromEnv({ ...env(STAGING), VITE_KEYCLOAK_REALM: ' ' }, { requireHttps: true })).toBeNull()
-        expect(keycloakOriginFromEnv({ VITE_KEYCLOAK_URL: STAGING }, { requireHttps: true })).toBeNull()
+        expect(keycloakOriginFromEnv({}, { requireHttps: true })).toBeNull()
+        expect(keycloakOriginFromEnv({ VITE_KEYCLOAK_URL: ' ', VITE_KEYCLOAK_REALM: '' }, { requireHttps: true })).toBeNull()
+        expect(() => keycloakOriginFromEnv({ ...env(STAGING), VITE_KEYCLOAK_REALM: ' ' }, { requireHttps: true })).toThrow(/missing: VITE_KEYCLOAK_REALM/)
+        expect(() => keycloakOriginFromEnv({ VITE_KEYCLOAK_URL: STAGING }, { requireHttps: true })).toThrow(/missing: VITE_KEYCLOAK_REALM, VITE_KEYCLOAK_CLIENT_ID/)
     })
 })
 
@@ -95,7 +97,7 @@ describe('the Netlify build plugin', () => {
     })
 
     it('removes the origin when the deploy has no VITE_KEYCLOAK_URL', () => {
-        const { headers, origin } = applyKeycloakCsp(rules(), env(undefined))
+        const { headers, origin } = applyKeycloakCsp(rules(), {})
         expect(origin).toBeNull()
         expect(headers[1].values['Content-Security-Policy']).not.toContain('auth.kodera.io')
     })

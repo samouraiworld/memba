@@ -230,6 +230,11 @@ function keycloakCspPlugin(mode: string): PluginOption {
     config(_config, { command }) {
       const env = { ...loadEnv(mode, '..', 'VITE_'), ...process.env }
       origin = keycloakOriginFromEnv(env, { requireHttps: command === 'build' })
+      // The Netlify build plugin reads only process.env (the Netlify UI), not
+      // .env files: both CSPs must name the same origin.
+      if (process.env.NETLIFY === 'true' && keycloakOriginFromEnv(process.env, { requireHttps: true }) !== origin) {
+        throw new Error('VITE_KEYCLOAK_* must be set in the Netlify UI, not in .env files: the netlify.toml CSP would not list the Keycloak origin')
+      }
     },
     transformIndexHtml(html, ctx) { return ctx.filename.includes('/labs/') ? html : htmlWithKeycloakOrigin(html, origin) },
   }
@@ -327,8 +332,9 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
       },
       workbox: {
         navigateFallback: '/index.html',
-        // keycloak-js frames /silent-check-sso.html for the silent sign-in check: it needs the real file, not the app shell.
-        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/, /^\/maps(?:\/|$)/, /^\/silent-check-sso\.html$/],
+        // keycloak-js frames /silent-check-sso.html for the silent sign-in check: it needs the real file, not the app shell,
+        // and it is never precached (globIgnores), so its framing headers always come fresh from the edge function.
+        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/, /^\/maps(?:\/|$)/, /^\/silent-check-sso(?:\.html)?$/],
         globPatterns: ['**/*.{js,css,html,woff2}'],
         // The BARRICADE 3D renderer chunk is precache-EXCLUDED: globPatterns above
         // precaches **/*.js ≤4MB, so without this every user — including 2D-mode
@@ -338,7 +344,7 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
         // the 3D renderer lands and lazily imports three.
         // Review-only brand specimens should not enter the production offline precache.
         // sw-retire.js is the retired classic host's service-worker kill switch, never part of this app.
-        globIgnores: ['**/vendor-three-*.js', '**/FpsPreview-*.js', '**/FpsScene-*.js', '**/FpsPreview-*.css', '**/vendor-evm-*.js', '**/vendor-safe-*.js', '**/privateNotes-*.js', '**/privateNotes-*.css', '**/brand/folded-m/**', `${SITEMAP_NETWORK}/blog/**`, 'os/news/**', 'sw-retire.js', 'labs/gnotif/**'],
+        globIgnores: ['**/vendor-three-*.js', '**/FpsPreview-*.js', '**/FpsScene-*.js', '**/FpsPreview-*.css', '**/vendor-evm-*.js', '**/vendor-safe-*.js', '**/privateNotes-*.js', '**/privateNotes-*.css', '**/brand/folded-m/**', `${SITEMAP_NETWORK}/blog/**`, 'os/news/**', 'sw-retire.js', 'labs/gnotif/**', 'silent-check-sso.html'],
         // recharts/jspdf chunks are large; allow them into the precache.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
