@@ -75,11 +75,17 @@ export function keycloakOriginFromEnv(env, options) {
 export function withKeycloakOrigin(csp, origin) {
     const seen = []
     const out = csp.split(';').map((directive) => {
-        const name = directive.trim().split(/\s+/)[0]
-        if (!directive.split(/\s+/).includes(COMMITTED_KEYCLOAK_ORIGIN)) return directive
-        seen.push(name)
-        if (!KEYCLOAK_DIRECTIVES.includes(name)) return directive
-        return directive.replace(/(\s+)https:\/\/auth\.kodera\.io(?=\s|$)/, (_, space) => (origin ? `${space}${origin}` : ''))
+        // Sources and the whitespace between them, kept so line breaks survive.
+        const parts = directive.split(/(\s+)/)
+        const sources = parts.filter((part) => part !== '' && !/^\s+$/.test(part))
+        // Exact source match: a host that merely contains the origin is not it.
+        const at = parts.findIndex((part) => part === COMMITTED_KEYCLOAK_ORIGIN)
+        if (at === -1) return directive
+        seen.push(sources[0])
+        if (!KEYCLOAK_DIRECTIVES.includes(sources[0]) || at < 1) return directive
+        if (origin) parts[at] = origin
+        else parts.splice(at - 1, 2) // the source and the whitespace before it
+        return parts.join('')
     }).join(';')
     if (seen.length !== KEYCLOAK_DIRECTIVES.length || !KEYCLOAK_DIRECTIVES.every((name) => seen.includes(name))) {
         throw new Error(`the CSP must list ${COMMITTED_KEYCLOAK_ORIGIN} in ${KEYCLOAK_DIRECTIVES.join(' and ')} only; found it in: ${seen.join(', ') || 'none'}`)
