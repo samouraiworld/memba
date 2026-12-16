@@ -1,0 +1,274 @@
+package idp
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/go-jose/go-jose/v4"
+	"github.com/samouraiworld/memba/backend/internal/auth"
+)
+
+// Environment variables of the micro-IdP. An empty IssuerEnv disables it.
+const (
+	IssuerEnv           = "MEMBA_IDP_ISSUER"
+	SigningKeyEnv       = "MEMBA_IDP_SIGNING_KEY"
+	KIDEnv              = "MEMBA_IDP_KID"
+	PreviousKeysEnv     = "MEMBA_IDP_PREVIOUS_KEYS"
+	ClientsEnv          = "MEMBA_IDP_CLIENTS"
+	SubjectSecretEnv    = "MEMBA_IDP_SUBJECT_SECRET"
+	KeycloakIssuerEnv   = "MEMBA_KEYCLOAK_ISSUER"
+	KeycloakClientIDEnv = "MEMBA_KEYCLOAK_CLIENT_ID"
+)
+
+// minSubjectSecret is the shortest MEMBA_IDP_SUBJECT_SECRET, in bytes.
+const minSubjectSecret = 32
+
+// Client is a confidential OIDC client of the IdP (the Keycloak broker).
+type Client struct {
+	ClientID string `json:"client_id"`
+	// SecretSHA256 is the lowercase hex sha256 of the client secret.
+	SecretSHA256 string `json:"secret_sha256"`
+	// RedirectURIs are compared exactly.
+	RedirectURIs []string `json:"redirect_uris"`
+}
+
+// Config is the IdP configuration. The zero value is a disabled IdP.
+type Config struct {
+	// Issuer is an origin (scheme://host[:port], no path), the page origin
+	// Adena puts in the signed document.
+	Issuer string
+	// issuerHost is the Host the IdP answers on.
+	issuerHost   string
+	SigningKey   *ecdsa.PrivateKey
+	KID          string
+	PreviousKeys []jose.JSONWebKey
+	Clients      []Client
+	// SubjectSecret keys sub = HMAC-SHA256(secret, address).
+	SubjectSecret    []byte
+	KeycloakIssuer   string
+	KeycloakClientID string
+}
+
+// Enabled reports whether c configures an IdP.
+func (c Config) Enabled() bool { return c.Issuer != "" }
+
+// ConfigFromEnv reads the IdP configuration. An empty MEMBA_IDP_ISSUER gives
+// the disabled zero Config. Any other value must configure a complete IdP:
+// a partial configuration is an error, never a partly working issuer. In
+// production (FLY_APP_NAME set) the production rules apply as well.
+func ConfigFromEnv(getenv func(string) string) (Config, error) {
+	cfg, problems := parseConfig(getenv, getenv("FLY_APP_NAME") != "")
+	if len(problems) > 0 {
+		return Config{}, errors.New(strings.Join(problems, "; "))
+	}
+	return cfg, nil
+}
+
+// ProductionConfigErrors lists why an enabled IdP may not run in production:
+// a non-https issuer, a key that is not P-256, an empty kid, no client, a
+// non-https redirect URI, a subject secret under 32 bytes, no Keycloak issuer
+// or client id, an issuer host equal to an API or CORS host, and any malformed
+// value. Nothing when the IdP is disabled.
+func ProductionConfigErrors(getenv func(string) string) []string {
+	_, problems := parseConfig(getenv, true)
+	return problems
+}
+
+var (
+	// kidRE and clientIDRE keep identifiers printable and unambiguous.
+	kidRE       = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	clientIDRE  = regexp.MustCompile(`^[A-Za-z0-9._~-]{1,128}$`)
+	sha256HexRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+func parseConfig(getenv func(string) string, production bool) (Config, []string) {
+	raw := strings.TrimSpace(getenv(IssuerEnv))
+	if raw == "" {
+		return Config{}, nil
+	}
+	var problems []string
+	bad := func(format string, args ...any) { problems = append(problems, fmt.Sprintf(format, args...)) }
+
+	cfg := Config{Issuer: raw}
+	if u, err := url.Parse(raw); err != nil || auth.CheckSignDataOrigin(raw) != nil || (u.Scheme != "https" && u.Scheme != "http") {
+		bad("%s must be an http(s) origin as a browser writes it (scheme://host[:port], lowercase, no path, no trailing slash)", IssuerEnv)
+	} else {
+		cfg.issuerHost = u.Host
+		if production && u.Scheme != "https" {
+			bad("%s must be https in production", IssuerEnv)
+		}
+	}
+
+	key, err := parseSigningKey(getenv(SigningKeyEnv))
+	if err != nil {
+		bad("%s: %v", SigningKeyEnv, err)
+	}
+	cfg.SigningKey = key
+
+	cfg.KID = strings.TrimSpace(getenv(KIDEnv))
+	if !kidRE.MatchString(cfg.KID) {
+		bad("%s must be 1 to 64 characters of letters, digits, '.', '_' or '-'", KIDEnv)
+	}
+
+	previous, err := parsePreviousKeys(getenv(PreviousKeysEnv), cfg.KID)
+	if err != nil {
+		bad("%s: %v", PreviousKeysEnv, err)
+	}
+	cfg.PreviousKeys = previous
+
+	clients, err := parseClients(getenv(ClientsEnv), production)
+	if err != nil {
+		bad("%s: %v", ClientsEnv, err)
+	}
+	cfg.Clients = clients
+
+	secret, err := base64.StdEncoding.DecodeString(strings.TrimSpace(getenv(SubjectSecretEnv)))
+	if err != nil || len(secret) < minSubjectSecret {
+		bad("%s must be standard base64 of at least %d bytes", SubjectSecretEnv, minSubjectSecret)
+	}
+	cfg.SubjectSecret = secret
+
+	cfg.KeycloakIssuer = strings.TrimSpace(getenv(KeycloakIssuerEnv))
+	cfg.KeycloakClientID = strings.TrimSpace(getenv(KeycloakClientIDEnv))
+	if cfg.KeycloakIssuer != "" {
+		if u, err := url.Parse(cfg.KeycloakIssuer); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || (production && u.Scheme != "https") {
+			bad("%s must be an https URL", KeycloakIssuerEnv)
+		}
+	}
+	if production {
+		if cfg.KeycloakIssuer == "" {
+			bad("%s is required when %s is set", KeycloakIssuerEnv, IssuerEnv)
+		}
+		if cfg.KeycloakClientID == "" {
+			bad("%s is required when %s is set", KeycloakClientIDEnv, IssuerEnv)
+		}
+		if cfg.issuerHost != "" {
+			for _, host := range apiHosts(getenv) {
+				if strings.EqualFold(host, cfg.issuerHost) {
+					bad("%s host %s is also an API or CORS host: the issuer needs a host of its own", IssuerEnv, cfg.issuerHost)
+					break
+				}
+			}
+		}
+	}
+	return cfg, problems
+}
+
+// apiHosts are the hosts the API and the app are served on: the Fly app host,
+// the CORS origins and the login domains.
+func apiHosts(getenv func(string) string) []string {
+	var hosts []string
+	if app := strings.TrimSpace(getenv("FLY_APP_NAME")); app != "" {
+		hosts = append(hosts, app+".fly.dev")
+	}
+	for _, origin := range strings.Split(getenv("CORS_ORIGINS"), ",") {
+		if u, err := url.Parse(strings.TrimSpace(origin)); err == nil && u.Host != "" {
+			hosts = append(hosts, u.Host)
+		}
+	}
+	for _, d := range strings.Split(getenv(auth.LoginDomainsEnv), ",") {
+		if d = strings.TrimSpace(d); d != "" {
+			hosts = append(hosts, d)
+		}
+	}
+	return hosts
+}
+
+// parseSigningKey reads the base64 of a PKCS#8 PEM P-256 private key.
+func parseSigningKey(raw string) (*ecdsa.PrivateKey, error) {
+	pemBytes, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
+	if err != nil || len(pemBytes) == 0 {
+		return nil, errors.New("must be the standard base64 of a PKCS#8 PEM")
+	}
+	block, rest := pem.Decode(pemBytes)
+	if block == nil || block.Type != "PRIVATE KEY" || len(bytes.TrimSpace(rest)) != 0 {
+		return nil, errors.New("must hold exactly one PKCS#8 \"PRIVATE KEY\" PEM block")
+	}
+	key, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		return nil, fmt.Errorf("not a PKCS#8 key: %w", err)
+	}
+	ec, ok := key.(*ecdsa.PrivateKey)
+	if !ok || ec.Curve != elliptic.P256() {
+		return nil, errors.New("must be a P-256 (ES256) key")
+	}
+	return ec, nil
+}
+
+// parsePreviousKeys reads MEMBA_IDP_PREVIOUS_KEYS: a JSON array of public
+// P-256 JWKs, each with its own kid, served in the JWKS beside the active key
+// while ID tokens they signed may still be checked.
+func parsePreviousKeys(raw, activeKID string) ([]jose.JSONWebKey, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	var keys []jose.JSONWebKey
+	if err := json.Unmarshal([]byte(raw), &keys); err != nil {
+		return nil, errors.New("must be a JSON array of public JWKs")
+	}
+	seen := map[string]bool{activeKID: true}
+	out := make([]jose.JSONWebKey, 0, len(keys))
+	for _, k := range keys {
+		pub, ok := k.Key.(*ecdsa.PublicKey)
+		switch {
+		case !kidRE.MatchString(k.KeyID):
+			return nil, errors.New("every key needs a kid of letters, digits, '.', '_' or '-'")
+		case seen[k.KeyID]:
+			return nil, fmt.Errorf("kid %q is used twice (or is the active kid)", k.KeyID)
+		case !ok || !k.IsPublic() || pub.Curve != elliptic.P256():
+			return nil, fmt.Errorf("key %q must be a public P-256 key (no private part)", k.KeyID)
+		case k.Algorithm != "" && k.Algorithm != string(jose.ES256), k.Use != "" && k.Use != "sig":
+			return nil, fmt.Errorf("key %q must be alg ES256, use sig", k.KeyID)
+		}
+		seen[k.KeyID] = true
+		out = append(out, jose.JSONWebKey{Key: pub, KeyID: k.KeyID, Algorithm: string(jose.ES256), Use: "sig"})
+	}
+	return out, nil
+}
+
+// parseClients reads MEMBA_IDP_CLIENTS: a JSON array of Client.
+func parseClients(raw string, production bool) ([]Client, error) {
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	var clients []Client
+	if err := dec.Decode(&clients); err != nil {
+		return nil, errors.New("must be a JSON array of {client_id, secret_sha256, redirect_uris}")
+	}
+	if len(clients) == 0 {
+		return nil, errors.New("needs at least one client")
+	}
+	var ids []string
+	for _, c := range clients {
+		switch {
+		case !clientIDRE.MatchString(c.ClientID):
+			return nil, errors.New("every client_id must be 1 to 128 unreserved URL characters")
+		case slices.Contains(ids, c.ClientID):
+			return nil, fmt.Errorf("client %q is listed twice", c.ClientID)
+		case !sha256HexRE.MatchString(c.SecretSHA256):
+			return nil, fmt.Errorf("client %q: secret_sha256 must be 64 lowercase hex characters", c.ClientID)
+		case len(c.RedirectURIs) == 0:
+			return nil, fmt.Errorf("client %q needs at least one redirect URI", c.ClientID)
+		}
+		for _, r := range c.RedirectURIs {
+			u, err := url.Parse(r)
+			if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Contains(r, "#") ||
+				(u.Scheme != "https" && u.Scheme != "http") || (production && u.Scheme != "https") {
+				return nil, fmt.Errorf("client %q: redirect URI %q must be an absolute https URL without fragment or user info", c.ClientID, r)
+			}
+		}
+		ids = append(ids, c.ClientID)
+	}
+	return clients, nil
+}
