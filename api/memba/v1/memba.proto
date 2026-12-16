@@ -13,6 +13,11 @@ service MultisigService {
   // server enables it; returns Unimplemented otherwise.
   rpc GetSiweChallenge(GetSiweChallengeRequest) returns (GetSiweChallengeResponse);
   rpc GetSiweToken(GetSiweTokenRequest) returns (GetSiweTokenResponse);
+  // Auth — one Adena signature, two sessions (ADR-003): exchanges the Keycloak
+  // ID token of a login brokered through the realm's Adena IdP for the memba
+  // session that same signature asked for. Off unless the server enables it;
+  // returns Unimplemented otherwise.
+  rpc GetWalletSessionToken(GetWalletSessionTokenRequest) returns (GetWalletSessionTokenResponse);
 
   // Multisig — CRUD
   rpc CreateOrJoinMultisig(CreateOrJoinMultisigRequest) returns (CreateOrJoinMultisigResponse);
@@ -1113,4 +1118,20 @@ message PostReactions {
 
 message GetPostReactionsResponse {
   repeated PostReactions posts = 1;
+}
+
+// --- Wallet session (Adena IdP brokered by Keycloak) ---
+
+// The Keycloak ID token of the memba-web client, from a login through the
+// realm's Adena IdP whose signed payload asked for a memba session
+// (scopes=memba-session,keycloak-oidc). Each such signature opens at most one
+// memba session, within 5 minutes of the signature.
+message GetWalletSessionTokenRequest {
+  string keycloak_id_token = 1; // compact JWS, as keycloak-js holds it (idToken)
+}
+
+// The token is the ordinary session Token, the same as GetToken's for the
+// signing wallet and chain.
+message GetWalletSessionTokenResponse {
+  Token auth_token = 1;
 }

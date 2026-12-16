@@ -42,6 +42,7 @@ func DefaultConfigs() map[string]Config {
 		"idp-page":           {MaxRequests: 30, Window: time.Minute},  // Adena IdP: /authorize and /v1/authorize/* (one sign-in is 3 or 4 requests)
 		"idp-token":          {MaxRequests: 300, Window: time.Minute}, // Adena IdP /token, per IP before client auth: loose, every exchange comes from Keycloak
 		"idp-token-client":   {MaxRequests: 120, Window: time.Minute}, // Adena IdP /token, per authenticated client (AllowKey)
+		"wallet_session":     {MaxRequests: 10, Window: time.Minute},  // GetWalletSessionToken: one per login; each may fetch the Keycloak JWKS
 		"default":            {MaxRequests: 100, Window: time.Minute}, // Fallback for unknown endpoints
 	}
 }

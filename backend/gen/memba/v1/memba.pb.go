@@ -8970,6 +8970,100 @@ func (x *GetPostReactionsResponse) GetPosts() []*PostReactions {
 	return nil
 }
 
+// The Keycloak ID token of the memba-web client, from a login through the
+// realm's Adena IdP whose signed payload asked for a memba session
+// (scopes=memba-session,keycloak-oidc). Each such signature opens at most one
+// memba session, within 5 minutes of the signature.
+type GetWalletSessionTokenRequest struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	KeycloakIdToken string                 `protobuf:"bytes,1,opt,name=keycloak_id_token,json=keycloakIdToken,proto3" json:"keycloak_id_token,omitempty"` // compact JWS, as keycloak-js holds it (idToken)
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *GetWalletSessionTokenRequest) Reset() {
+	*x = GetWalletSessionTokenRequest{}
+	mi := &file_memba_v1_memba_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWalletSessionTokenRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWalletSessionTokenRequest) ProtoMessage() {}
+
+func (x *GetWalletSessionTokenRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_memba_v1_memba_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWalletSessionTokenRequest.ProtoReflect.Descriptor instead.
+func (*GetWalletSessionTokenRequest) Descriptor() ([]byte, []int) {
+	return file_memba_v1_memba_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *GetWalletSessionTokenRequest) GetKeycloakIdToken() string {
+	if x != nil {
+		return x.KeycloakIdToken
+	}
+	return ""
+}
+
+// The token is the ordinary session Token, the same as GetToken's for the
+// signing wallet and chain.
+type GetWalletSessionTokenResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	AuthToken     *Token                 `protobuf:"bytes,1,opt,name=auth_token,json=authToken,proto3" json:"auth_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetWalletSessionTokenResponse) Reset() {
+	*x = GetWalletSessionTokenResponse{}
+	mi := &file_memba_v1_memba_proto_msgTypes[145]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetWalletSessionTokenResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetWalletSessionTokenResponse) ProtoMessage() {}
+
+func (x *GetWalletSessionTokenResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_memba_v1_memba_proto_msgTypes[145]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetWalletSessionTokenResponse.ProtoReflect.Descriptor instead.
+func (*GetWalletSessionTokenResponse) Descriptor() ([]byte, []int) {
+	return file_memba_v1_memba_proto_rawDescGZIP(), []int{145}
+}
+
+func (x *GetWalletSessionTokenResponse) GetAuthToken() *Token {
+	if x != nil {
+		return x.AuthToken
+	}
+	return nil
+}
+
 var File_memba_v1_memba_proto protoreflect.FileDescriptor
 
 const file_memba_v1_memba_proto_rawDesc = "" +
@@ -9665,7 +9759,12 @@ const file_memba_v1_memba_proto_rawDesc = "" +
 	"\apost_id\x18\x01 \x01(\x04R\x06postId\x122\n" +
 	"\treactions\x18\x02 \x03(\v2\x14.memba.v1.EmojiCountR\treactions\"I\n" +
 	"\x18GetPostReactionsResponse\x12-\n" +
-	"\x05posts\x18\x01 \x03(\v2\x17.memba.v1.PostReactionsR\x05posts*N\n" +
+	"\x05posts\x18\x01 \x03(\v2\x17.memba.v1.PostReactionsR\x05posts\"J\n" +
+	"\x1cGetWalletSessionTokenRequest\x12*\n" +
+	"\x11keycloak_id_token\x18\x01 \x01(\tR\x0fkeycloakIdToken\"O\n" +
+	"\x1dGetWalletSessionTokenResponse\x12.\n" +
+	"\n" +
+	"auth_token\x18\x01 \x01(\v2\x0f.memba.v1.TokenR\tauthToken*N\n" +
 	"\tJoinState\x12\x1a\n" +
 	"\x16JOIN_STATE_UNSPECIFIED\x10\x00\x12\x11\n" +
 	"\rJOIN_STATE_IN\x10\x01\x12\x12\n" +
@@ -9677,12 +9776,13 @@ const file_memba_v1_memba_proto_rawDesc = "" +
 	"\bTeamRole\x12\x19\n" +
 	"\x15TEAM_ROLE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10TEAM_ROLE_MEMBER\x10\x01\x12\x13\n" +
-	"\x0fTEAM_ROLE_ADMIN\x10\x022\xb6$\n" +
+	"\x0fTEAM_ROLE_ADMIN\x10\x022\xa0%\n" +
 	"\x0fMultisigService\x12M\n" +
 	"\fGetChallenge\x12\x1d.memba.v1.GetChallengeRequest\x1a\x1e.memba.v1.GetChallengeResponse\x12A\n" +
 	"\bGetToken\x12\x19.memba.v1.GetTokenRequest\x1a\x1a.memba.v1.GetTokenResponse\x12Y\n" +
 	"\x10GetSiweChallenge\x12!.memba.v1.GetSiweChallengeRequest\x1a\".memba.v1.GetSiweChallengeResponse\x12M\n" +
-	"\fGetSiweToken\x12\x1d.memba.v1.GetSiweTokenRequest\x1a\x1e.memba.v1.GetSiweTokenResponse\x12e\n" +
+	"\fGetSiweToken\x12\x1d.memba.v1.GetSiweTokenRequest\x1a\x1e.memba.v1.GetSiweTokenResponse\x12h\n" +
+	"\x15GetWalletSessionToken\x12&.memba.v1.GetWalletSessionTokenRequest\x1a'.memba.v1.GetWalletSessionTokenResponse\x12e\n" +
 	"\x14CreateOrJoinMultisig\x12%.memba.v1.CreateOrJoinMultisigRequest\x1a&.memba.v1.CreateOrJoinMultisigResponse\x12M\n" +
 	"\fMultisigInfo\x12\x1d.memba.v1.MultisigInfoRequest\x1a\x1e.memba.v1.MultisigInfoResponse\x12D\n" +
 	"\tMultisigs\x12\x1a.memba.v1.MultisigsRequest\x1a\x1b.memba.v1.MultisigsResponse\x12M\n" +
@@ -9752,7 +9852,7 @@ func file_memba_v1_memba_proto_rawDescGZIP() []byte {
 }
 
 var file_memba_v1_memba_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_memba_v1_memba_proto_msgTypes = make([]protoimpl.MessageInfo, 144)
+var file_memba_v1_memba_proto_msgTypes = make([]protoimpl.MessageInfo, 146)
 var file_memba_v1_memba_proto_goTypes = []any{
 	(JoinState)(0),                         // 0: memba.v1.JoinState
 	(ExecutionState)(0),                    // 1: memba.v1.ExecutionState
@@ -9901,6 +10001,8 @@ var file_memba_v1_memba_proto_goTypes = []any{
 	(*EmojiCount)(nil),                     // 144: memba.v1.EmojiCount
 	(*PostReactions)(nil),                  // 145: memba.v1.PostReactions
 	(*GetPostReactionsResponse)(nil),       // 146: memba.v1.GetPostReactionsResponse
+	(*GetWalletSessionTokenRequest)(nil),   // 147: memba.v1.GetWalletSessionTokenRequest
+	(*GetWalletSessionTokenResponse)(nil),  // 148: memba.v1.GetWalletSessionTokenResponse
 }
 var file_memba_v1_memba_proto_depIdxs = []int32{
 	3,   // 0: memba.v1.TokenRequestInfo.challenge:type_name -> memba.v1.Challenge
@@ -9992,121 +10094,124 @@ var file_memba_v1_memba_proto_depIdxs = []int32{
 	115, // 86: memba.v1.GetFlaggedPostsResponse.posts:type_name -> memba.v1.FeedPost
 	144, // 87: memba.v1.PostReactions.reactions:type_name -> memba.v1.EmojiCount
 	145, // 88: memba.v1.GetPostReactionsResponse.posts:type_name -> memba.v1.PostReactions
-	6,   // 89: memba.v1.MultisigService.GetChallenge:input_type -> memba.v1.GetChallengeRequest
-	8,   // 90: memba.v1.MultisigService.GetToken:input_type -> memba.v1.GetTokenRequest
-	11,  // 91: memba.v1.MultisigService.GetSiweChallenge:input_type -> memba.v1.GetSiweChallengeRequest
-	13,  // 92: memba.v1.MultisigService.GetSiweToken:input_type -> memba.v1.GetSiweTokenRequest
-	16,  // 93: memba.v1.MultisigService.CreateOrJoinMultisig:input_type -> memba.v1.CreateOrJoinMultisigRequest
-	18,  // 94: memba.v1.MultisigService.MultisigInfo:input_type -> memba.v1.MultisigInfoRequest
-	20,  // 95: memba.v1.MultisigService.Multisigs:input_type -> memba.v1.MultisigsRequest
-	23,  // 96: memba.v1.MultisigService.RegisterSafe:input_type -> memba.v1.RegisterSafeRequest
-	25,  // 97: memba.v1.MultisigService.Safes:input_type -> memba.v1.SafesRequest
-	29,  // 98: memba.v1.MultisigService.CreateTransaction:input_type -> memba.v1.CreateTransactionRequest
-	33,  // 99: memba.v1.MultisigService.GetTransaction:input_type -> memba.v1.GetTransactionRequest
-	31,  // 100: memba.v1.MultisigService.Transactions:input_type -> memba.v1.TransactionsRequest
-	35,  // 101: memba.v1.MultisigService.SignTransaction:input_type -> memba.v1.SignTransactionRequest
-	37,  // 102: memba.v1.MultisigService.CompleteTransaction:input_type -> memba.v1.CompleteTransactionRequest
-	40,  // 103: memba.v1.MultisigService.GetProfile:input_type -> memba.v1.GetProfileRequest
-	42,  // 104: memba.v1.MultisigService.UpdateProfile:input_type -> memba.v1.UpdateProfileRequest
-	46,  // 105: memba.v1.MultisigService.CompleteQuest:input_type -> memba.v1.CompleteQuestRequest
-	48,  // 106: memba.v1.MultisigService.GetUserQuests:input_type -> memba.v1.GetUserQuestsRequest
-	54,  // 107: memba.v1.MultisigService.SyncQuests:input_type -> memba.v1.SyncQuestsRequest
-	57,  // 108: memba.v1.MultisigService.GetUserRank:input_type -> memba.v1.GetUserRankRequest
-	60,  // 109: memba.v1.MultisigService.GetLeaderboard:input_type -> memba.v1.GetLeaderboardRequest
-	62,  // 110: memba.v1.MultisigService.SubmitQuestClaim:input_type -> memba.v1.SubmitQuestClaimRequest
-	64,  // 111: memba.v1.MultisigService.ReviewQuestClaim:input_type -> memba.v1.ReviewQuestClaimRequest
-	67,  // 112: memba.v1.MultisigService.ListPendingClaims:input_type -> memba.v1.ListPendingClaimsRequest
-	52,  // 113: memba.v1.MultisigService.GetAttestationVouchers:input_type -> memba.v1.GetAttestationVouchersRequest
-	71,  // 114: memba.v1.MultisigService.CreateTeam:input_type -> memba.v1.CreateTeamRequest
-	73,  // 115: memba.v1.MultisigService.GetTeam:input_type -> memba.v1.GetTeamRequest
-	75,  // 116: memba.v1.MultisigService.GetMyTeams:input_type -> memba.v1.GetMyTeamsRequest
-	77,  // 117: memba.v1.MultisigService.JoinTeam:input_type -> memba.v1.JoinTeamRequest
-	79,  // 118: memba.v1.MultisigService.LeaveTeam:input_type -> memba.v1.LeaveTeamRequest
-	81,  // 119: memba.v1.MultisigService.UpdateTeamMemberRole:input_type -> memba.v1.UpdateTeamMemberRoleRequest
-	83,  // 120: memba.v1.MultisigService.FavoriteAgent:input_type -> memba.v1.FavoriteAgentRequest
-	85,  // 121: memba.v1.MultisigService.GetFavorites:input_type -> memba.v1.GetFavoritesRequest
-	88,  // 122: memba.v1.MultisigService.GetAgentStats:input_type -> memba.v1.GetAgentStatsRequest
-	91,  // 123: memba.v1.MultisigService.CreateServiceListing:input_type -> memba.v1.CreateServiceListingRequest
-	93,  // 124: memba.v1.MultisigService.GetServiceListings:input_type -> memba.v1.GetServiceListingsRequest
-	95,  // 125: memba.v1.MultisigService.UpdateServiceListing:input_type -> memba.v1.UpdateServiceListingRequest
-	99,  // 126: memba.v1.MultisigService.GetNFTCollection:input_type -> memba.v1.GetNFTCollectionRequest
-	101, // 127: memba.v1.MultisigService.GetNFTActivity:input_type -> memba.v1.GetNFTActivityRequest
-	103, // 128: memba.v1.MultisigService.GetNFTPortfolio:input_type -> memba.v1.GetNFTPortfolioRequest
-	105, // 129: memba.v1.MultisigService.ListNFTTokens:input_type -> memba.v1.ListNFTTokensRequest
-	113, // 130: memba.v1.MultisigService.GetHomeSnapshot:input_type -> memba.v1.GetHomeSnapshotRequest
-	116, // 131: memba.v1.MultisigService.GetFeedTimeline:input_type -> memba.v1.GetFeedTimelineRequest
-	118, // 132: memba.v1.MultisigService.GetUserFeed:input_type -> memba.v1.GetUserFeedRequest
-	120, // 133: memba.v1.MultisigService.GetFeedThread:input_type -> memba.v1.GetFeedThreadRequest
-	122, // 134: memba.v1.MultisigService.GetDailyChallenge:input_type -> memba.v1.GetDailyChallengeRequest
-	124, // 135: memba.v1.MultisigService.SubmitScore:input_type -> memba.v1.SubmitScoreRequest
-	127, // 136: memba.v1.MultisigService.GetDailyLeaderboard:input_type -> memba.v1.GetDailyLeaderboardRequest
-	130, // 137: memba.v1.MultisigService.GetStreak:input_type -> memba.v1.GetStreakRequest
-	132, // 138: memba.v1.MultisigService.GetReplyNotifications:input_type -> memba.v1.GetReplyNotificationsRequest
-	134, // 139: memba.v1.MultisigService.GetFeedStats:input_type -> memba.v1.GetFeedStatsRequest
-	136, // 140: memba.v1.MultisigService.GetModerationLog:input_type -> memba.v1.GetModerationLogRequest
-	139, // 141: memba.v1.MultisigService.GetFlaggedPosts:input_type -> memba.v1.GetFlaggedPostsRequest
-	141, // 142: memba.v1.MultisigService.GetLinkPreview:input_type -> memba.v1.GetLinkPreviewRequest
-	143, // 143: memba.v1.MultisigService.GetPostReactions:input_type -> memba.v1.GetPostReactionsRequest
-	7,   // 144: memba.v1.MultisigService.GetChallenge:output_type -> memba.v1.GetChallengeResponse
-	9,   // 145: memba.v1.MultisigService.GetToken:output_type -> memba.v1.GetTokenResponse
-	12,  // 146: memba.v1.MultisigService.GetSiweChallenge:output_type -> memba.v1.GetSiweChallengeResponse
-	14,  // 147: memba.v1.MultisigService.GetSiweToken:output_type -> memba.v1.GetSiweTokenResponse
-	17,  // 148: memba.v1.MultisigService.CreateOrJoinMultisig:output_type -> memba.v1.CreateOrJoinMultisigResponse
-	19,  // 149: memba.v1.MultisigService.MultisigInfo:output_type -> memba.v1.MultisigInfoResponse
-	21,  // 150: memba.v1.MultisigService.Multisigs:output_type -> memba.v1.MultisigsResponse
-	24,  // 151: memba.v1.MultisigService.RegisterSafe:output_type -> memba.v1.RegisterSafeResponse
-	26,  // 152: memba.v1.MultisigService.Safes:output_type -> memba.v1.SafesResponse
-	30,  // 153: memba.v1.MultisigService.CreateTransaction:output_type -> memba.v1.CreateTransactionResponse
-	34,  // 154: memba.v1.MultisigService.GetTransaction:output_type -> memba.v1.GetTransactionResponse
-	32,  // 155: memba.v1.MultisigService.Transactions:output_type -> memba.v1.TransactionsResponse
-	36,  // 156: memba.v1.MultisigService.SignTransaction:output_type -> memba.v1.SignTransactionResponse
-	38,  // 157: memba.v1.MultisigService.CompleteTransaction:output_type -> memba.v1.CompleteTransactionResponse
-	41,  // 158: memba.v1.MultisigService.GetProfile:output_type -> memba.v1.GetProfileResponse
-	43,  // 159: memba.v1.MultisigService.UpdateProfile:output_type -> memba.v1.UpdateProfileResponse
-	47,  // 160: memba.v1.MultisigService.CompleteQuest:output_type -> memba.v1.CompleteQuestResponse
-	49,  // 161: memba.v1.MultisigService.GetUserQuests:output_type -> memba.v1.GetUserQuestsResponse
-	55,  // 162: memba.v1.MultisigService.SyncQuests:output_type -> memba.v1.SyncQuestsResponse
-	58,  // 163: memba.v1.MultisigService.GetUserRank:output_type -> memba.v1.GetUserRankResponse
-	61,  // 164: memba.v1.MultisigService.GetLeaderboard:output_type -> memba.v1.GetLeaderboardResponse
-	63,  // 165: memba.v1.MultisigService.SubmitQuestClaim:output_type -> memba.v1.SubmitQuestClaimResponse
-	65,  // 166: memba.v1.MultisigService.ReviewQuestClaim:output_type -> memba.v1.ReviewQuestClaimResponse
-	68,  // 167: memba.v1.MultisigService.ListPendingClaims:output_type -> memba.v1.ListPendingClaimsResponse
-	53,  // 168: memba.v1.MultisigService.GetAttestationVouchers:output_type -> memba.v1.GetAttestationVouchersResponse
-	72,  // 169: memba.v1.MultisigService.CreateTeam:output_type -> memba.v1.CreateTeamResponse
-	74,  // 170: memba.v1.MultisigService.GetTeam:output_type -> memba.v1.GetTeamResponse
-	76,  // 171: memba.v1.MultisigService.GetMyTeams:output_type -> memba.v1.GetMyTeamsResponse
-	78,  // 172: memba.v1.MultisigService.JoinTeam:output_type -> memba.v1.JoinTeamResponse
-	80,  // 173: memba.v1.MultisigService.LeaveTeam:output_type -> memba.v1.LeaveTeamResponse
-	82,  // 174: memba.v1.MultisigService.UpdateTeamMemberRole:output_type -> memba.v1.UpdateTeamMemberRoleResponse
-	84,  // 175: memba.v1.MultisigService.FavoriteAgent:output_type -> memba.v1.FavoriteAgentResponse
-	86,  // 176: memba.v1.MultisigService.GetFavorites:output_type -> memba.v1.GetFavoritesResponse
-	89,  // 177: memba.v1.MultisigService.GetAgentStats:output_type -> memba.v1.GetAgentStatsResponse
-	92,  // 178: memba.v1.MultisigService.CreateServiceListing:output_type -> memba.v1.CreateServiceListingResponse
-	94,  // 179: memba.v1.MultisigService.GetServiceListings:output_type -> memba.v1.GetServiceListingsResponse
-	96,  // 180: memba.v1.MultisigService.UpdateServiceListing:output_type -> memba.v1.UpdateServiceListingResponse
-	100, // 181: memba.v1.MultisigService.GetNFTCollection:output_type -> memba.v1.GetNFTCollectionResponse
-	102, // 182: memba.v1.MultisigService.GetNFTActivity:output_type -> memba.v1.GetNFTActivityResponse
-	104, // 183: memba.v1.MultisigService.GetNFTPortfolio:output_type -> memba.v1.GetNFTPortfolioResponse
-	106, // 184: memba.v1.MultisigService.ListNFTTokens:output_type -> memba.v1.ListNFTTokensResponse
-	114, // 185: memba.v1.MultisigService.GetHomeSnapshot:output_type -> memba.v1.GetHomeSnapshotResponse
-	117, // 186: memba.v1.MultisigService.GetFeedTimeline:output_type -> memba.v1.GetFeedTimelineResponse
-	119, // 187: memba.v1.MultisigService.GetUserFeed:output_type -> memba.v1.GetUserFeedResponse
-	121, // 188: memba.v1.MultisigService.GetFeedThread:output_type -> memba.v1.GetFeedThreadResponse
-	123, // 189: memba.v1.MultisigService.GetDailyChallenge:output_type -> memba.v1.GetDailyChallengeResponse
-	125, // 190: memba.v1.MultisigService.SubmitScore:output_type -> memba.v1.SubmitScoreResponse
-	129, // 191: memba.v1.MultisigService.GetDailyLeaderboard:output_type -> memba.v1.GetDailyLeaderboardResponse
-	131, // 192: memba.v1.MultisigService.GetStreak:output_type -> memba.v1.GetStreakResponse
-	133, // 193: memba.v1.MultisigService.GetReplyNotifications:output_type -> memba.v1.GetReplyNotificationsResponse
-	135, // 194: memba.v1.MultisigService.GetFeedStats:output_type -> memba.v1.GetFeedStatsResponse
-	138, // 195: memba.v1.MultisigService.GetModerationLog:output_type -> memba.v1.GetModerationLogResponse
-	140, // 196: memba.v1.MultisigService.GetFlaggedPosts:output_type -> memba.v1.GetFlaggedPostsResponse
-	142, // 197: memba.v1.MultisigService.GetLinkPreview:output_type -> memba.v1.GetLinkPreviewResponse
-	146, // 198: memba.v1.MultisigService.GetPostReactions:output_type -> memba.v1.GetPostReactionsResponse
-	144, // [144:199] is the sub-list for method output_type
-	89,  // [89:144] is the sub-list for method input_type
-	89,  // [89:89] is the sub-list for extension type_name
-	89,  // [89:89] is the sub-list for extension extendee
-	0,   // [0:89] is the sub-list for field type_name
+	4,   // 89: memba.v1.GetWalletSessionTokenResponse.auth_token:type_name -> memba.v1.Token
+	6,   // 90: memba.v1.MultisigService.GetChallenge:input_type -> memba.v1.GetChallengeRequest
+	8,   // 91: memba.v1.MultisigService.GetToken:input_type -> memba.v1.GetTokenRequest
+	11,  // 92: memba.v1.MultisigService.GetSiweChallenge:input_type -> memba.v1.GetSiweChallengeRequest
+	13,  // 93: memba.v1.MultisigService.GetSiweToken:input_type -> memba.v1.GetSiweTokenRequest
+	147, // 94: memba.v1.MultisigService.GetWalletSessionToken:input_type -> memba.v1.GetWalletSessionTokenRequest
+	16,  // 95: memba.v1.MultisigService.CreateOrJoinMultisig:input_type -> memba.v1.CreateOrJoinMultisigRequest
+	18,  // 96: memba.v1.MultisigService.MultisigInfo:input_type -> memba.v1.MultisigInfoRequest
+	20,  // 97: memba.v1.MultisigService.Multisigs:input_type -> memba.v1.MultisigsRequest
+	23,  // 98: memba.v1.MultisigService.RegisterSafe:input_type -> memba.v1.RegisterSafeRequest
+	25,  // 99: memba.v1.MultisigService.Safes:input_type -> memba.v1.SafesRequest
+	29,  // 100: memba.v1.MultisigService.CreateTransaction:input_type -> memba.v1.CreateTransactionRequest
+	33,  // 101: memba.v1.MultisigService.GetTransaction:input_type -> memba.v1.GetTransactionRequest
+	31,  // 102: memba.v1.MultisigService.Transactions:input_type -> memba.v1.TransactionsRequest
+	35,  // 103: memba.v1.MultisigService.SignTransaction:input_type -> memba.v1.SignTransactionRequest
+	37,  // 104: memba.v1.MultisigService.CompleteTransaction:input_type -> memba.v1.CompleteTransactionRequest
+	40,  // 105: memba.v1.MultisigService.GetProfile:input_type -> memba.v1.GetProfileRequest
+	42,  // 106: memba.v1.MultisigService.UpdateProfile:input_type -> memba.v1.UpdateProfileRequest
+	46,  // 107: memba.v1.MultisigService.CompleteQuest:input_type -> memba.v1.CompleteQuestRequest
+	48,  // 108: memba.v1.MultisigService.GetUserQuests:input_type -> memba.v1.GetUserQuestsRequest
+	54,  // 109: memba.v1.MultisigService.SyncQuests:input_type -> memba.v1.SyncQuestsRequest
+	57,  // 110: memba.v1.MultisigService.GetUserRank:input_type -> memba.v1.GetUserRankRequest
+	60,  // 111: memba.v1.MultisigService.GetLeaderboard:input_type -> memba.v1.GetLeaderboardRequest
+	62,  // 112: memba.v1.MultisigService.SubmitQuestClaim:input_type -> memba.v1.SubmitQuestClaimRequest
+	64,  // 113: memba.v1.MultisigService.ReviewQuestClaim:input_type -> memba.v1.ReviewQuestClaimRequest
+	67,  // 114: memba.v1.MultisigService.ListPendingClaims:input_type -> memba.v1.ListPendingClaimsRequest
+	52,  // 115: memba.v1.MultisigService.GetAttestationVouchers:input_type -> memba.v1.GetAttestationVouchersRequest
+	71,  // 116: memba.v1.MultisigService.CreateTeam:input_type -> memba.v1.CreateTeamRequest
+	73,  // 117: memba.v1.MultisigService.GetTeam:input_type -> memba.v1.GetTeamRequest
+	75,  // 118: memba.v1.MultisigService.GetMyTeams:input_type -> memba.v1.GetMyTeamsRequest
+	77,  // 119: memba.v1.MultisigService.JoinTeam:input_type -> memba.v1.JoinTeamRequest
+	79,  // 120: memba.v1.MultisigService.LeaveTeam:input_type -> memba.v1.LeaveTeamRequest
+	81,  // 121: memba.v1.MultisigService.UpdateTeamMemberRole:input_type -> memba.v1.UpdateTeamMemberRoleRequest
+	83,  // 122: memba.v1.MultisigService.FavoriteAgent:input_type -> memba.v1.FavoriteAgentRequest
+	85,  // 123: memba.v1.MultisigService.GetFavorites:input_type -> memba.v1.GetFavoritesRequest
+	88,  // 124: memba.v1.MultisigService.GetAgentStats:input_type -> memba.v1.GetAgentStatsRequest
+	91,  // 125: memba.v1.MultisigService.CreateServiceListing:input_type -> memba.v1.CreateServiceListingRequest
+	93,  // 126: memba.v1.MultisigService.GetServiceListings:input_type -> memba.v1.GetServiceListingsRequest
+	95,  // 127: memba.v1.MultisigService.UpdateServiceListing:input_type -> memba.v1.UpdateServiceListingRequest
+	99,  // 128: memba.v1.MultisigService.GetNFTCollection:input_type -> memba.v1.GetNFTCollectionRequest
+	101, // 129: memba.v1.MultisigService.GetNFTActivity:input_type -> memba.v1.GetNFTActivityRequest
+	103, // 130: memba.v1.MultisigService.GetNFTPortfolio:input_type -> memba.v1.GetNFTPortfolioRequest
+	105, // 131: memba.v1.MultisigService.ListNFTTokens:input_type -> memba.v1.ListNFTTokensRequest
+	113, // 132: memba.v1.MultisigService.GetHomeSnapshot:input_type -> memba.v1.GetHomeSnapshotRequest
+	116, // 133: memba.v1.MultisigService.GetFeedTimeline:input_type -> memba.v1.GetFeedTimelineRequest
+	118, // 134: memba.v1.MultisigService.GetUserFeed:input_type -> memba.v1.GetUserFeedRequest
+	120, // 135: memba.v1.MultisigService.GetFeedThread:input_type -> memba.v1.GetFeedThreadRequest
+	122, // 136: memba.v1.MultisigService.GetDailyChallenge:input_type -> memba.v1.GetDailyChallengeRequest
+	124, // 137: memba.v1.MultisigService.SubmitScore:input_type -> memba.v1.SubmitScoreRequest
+	127, // 138: memba.v1.MultisigService.GetDailyLeaderboard:input_type -> memba.v1.GetDailyLeaderboardRequest
+	130, // 139: memba.v1.MultisigService.GetStreak:input_type -> memba.v1.GetStreakRequest
+	132, // 140: memba.v1.MultisigService.GetReplyNotifications:input_type -> memba.v1.GetReplyNotificationsRequest
+	134, // 141: memba.v1.MultisigService.GetFeedStats:input_type -> memba.v1.GetFeedStatsRequest
+	136, // 142: memba.v1.MultisigService.GetModerationLog:input_type -> memba.v1.GetModerationLogRequest
+	139, // 143: memba.v1.MultisigService.GetFlaggedPosts:input_type -> memba.v1.GetFlaggedPostsRequest
+	141, // 144: memba.v1.MultisigService.GetLinkPreview:input_type -> memba.v1.GetLinkPreviewRequest
+	143, // 145: memba.v1.MultisigService.GetPostReactions:input_type -> memba.v1.GetPostReactionsRequest
+	7,   // 146: memba.v1.MultisigService.GetChallenge:output_type -> memba.v1.GetChallengeResponse
+	9,   // 147: memba.v1.MultisigService.GetToken:output_type -> memba.v1.GetTokenResponse
+	12,  // 148: memba.v1.MultisigService.GetSiweChallenge:output_type -> memba.v1.GetSiweChallengeResponse
+	14,  // 149: memba.v1.MultisigService.GetSiweToken:output_type -> memba.v1.GetSiweTokenResponse
+	148, // 150: memba.v1.MultisigService.GetWalletSessionToken:output_type -> memba.v1.GetWalletSessionTokenResponse
+	17,  // 151: memba.v1.MultisigService.CreateOrJoinMultisig:output_type -> memba.v1.CreateOrJoinMultisigResponse
+	19,  // 152: memba.v1.MultisigService.MultisigInfo:output_type -> memba.v1.MultisigInfoResponse
+	21,  // 153: memba.v1.MultisigService.Multisigs:output_type -> memba.v1.MultisigsResponse
+	24,  // 154: memba.v1.MultisigService.RegisterSafe:output_type -> memba.v1.RegisterSafeResponse
+	26,  // 155: memba.v1.MultisigService.Safes:output_type -> memba.v1.SafesResponse
+	30,  // 156: memba.v1.MultisigService.CreateTransaction:output_type -> memba.v1.CreateTransactionResponse
+	34,  // 157: memba.v1.MultisigService.GetTransaction:output_type -> memba.v1.GetTransactionResponse
+	32,  // 158: memba.v1.MultisigService.Transactions:output_type -> memba.v1.TransactionsResponse
+	36,  // 159: memba.v1.MultisigService.SignTransaction:output_type -> memba.v1.SignTransactionResponse
+	38,  // 160: memba.v1.MultisigService.CompleteTransaction:output_type -> memba.v1.CompleteTransactionResponse
+	41,  // 161: memba.v1.MultisigService.GetProfile:output_type -> memba.v1.GetProfileResponse
+	43,  // 162: memba.v1.MultisigService.UpdateProfile:output_type -> memba.v1.UpdateProfileResponse
+	47,  // 163: memba.v1.MultisigService.CompleteQuest:output_type -> memba.v1.CompleteQuestResponse
+	49,  // 164: memba.v1.MultisigService.GetUserQuests:output_type -> memba.v1.GetUserQuestsResponse
+	55,  // 165: memba.v1.MultisigService.SyncQuests:output_type -> memba.v1.SyncQuestsResponse
+	58,  // 166: memba.v1.MultisigService.GetUserRank:output_type -> memba.v1.GetUserRankResponse
+	61,  // 167: memba.v1.MultisigService.GetLeaderboard:output_type -> memba.v1.GetLeaderboardResponse
+	63,  // 168: memba.v1.MultisigService.SubmitQuestClaim:output_type -> memba.v1.SubmitQuestClaimResponse
+	65,  // 169: memba.v1.MultisigService.ReviewQuestClaim:output_type -> memba.v1.ReviewQuestClaimResponse
+	68,  // 170: memba.v1.MultisigService.ListPendingClaims:output_type -> memba.v1.ListPendingClaimsResponse
+	53,  // 171: memba.v1.MultisigService.GetAttestationVouchers:output_type -> memba.v1.GetAttestationVouchersResponse
+	72,  // 172: memba.v1.MultisigService.CreateTeam:output_type -> memba.v1.CreateTeamResponse
+	74,  // 173: memba.v1.MultisigService.GetTeam:output_type -> memba.v1.GetTeamResponse
+	76,  // 174: memba.v1.MultisigService.GetMyTeams:output_type -> memba.v1.GetMyTeamsResponse
+	78,  // 175: memba.v1.MultisigService.JoinTeam:output_type -> memba.v1.JoinTeamResponse
+	80,  // 176: memba.v1.MultisigService.LeaveTeam:output_type -> memba.v1.LeaveTeamResponse
+	82,  // 177: memba.v1.MultisigService.UpdateTeamMemberRole:output_type -> memba.v1.UpdateTeamMemberRoleResponse
+	84,  // 178: memba.v1.MultisigService.FavoriteAgent:output_type -> memba.v1.FavoriteAgentResponse
+	86,  // 179: memba.v1.MultisigService.GetFavorites:output_type -> memba.v1.GetFavoritesResponse
+	89,  // 180: memba.v1.MultisigService.GetAgentStats:output_type -> memba.v1.GetAgentStatsResponse
+	92,  // 181: memba.v1.MultisigService.CreateServiceListing:output_type -> memba.v1.CreateServiceListingResponse
+	94,  // 182: memba.v1.MultisigService.GetServiceListings:output_type -> memba.v1.GetServiceListingsResponse
+	96,  // 183: memba.v1.MultisigService.UpdateServiceListing:output_type -> memba.v1.UpdateServiceListingResponse
+	100, // 184: memba.v1.MultisigService.GetNFTCollection:output_type -> memba.v1.GetNFTCollectionResponse
+	102, // 185: memba.v1.MultisigService.GetNFTActivity:output_type -> memba.v1.GetNFTActivityResponse
+	104, // 186: memba.v1.MultisigService.GetNFTPortfolio:output_type -> memba.v1.GetNFTPortfolioResponse
+	106, // 187: memba.v1.MultisigService.ListNFTTokens:output_type -> memba.v1.ListNFTTokensResponse
+	114, // 188: memba.v1.MultisigService.GetHomeSnapshot:output_type -> memba.v1.GetHomeSnapshotResponse
+	117, // 189: memba.v1.MultisigService.GetFeedTimeline:output_type -> memba.v1.GetFeedTimelineResponse
+	119, // 190: memba.v1.MultisigService.GetUserFeed:output_type -> memba.v1.GetUserFeedResponse
+	121, // 191: memba.v1.MultisigService.GetFeedThread:output_type -> memba.v1.GetFeedThreadResponse
+	123, // 192: memba.v1.MultisigService.GetDailyChallenge:output_type -> memba.v1.GetDailyChallengeResponse
+	125, // 193: memba.v1.MultisigService.SubmitScore:output_type -> memba.v1.SubmitScoreResponse
+	129, // 194: memba.v1.MultisigService.GetDailyLeaderboard:output_type -> memba.v1.GetDailyLeaderboardResponse
+	131, // 195: memba.v1.MultisigService.GetStreak:output_type -> memba.v1.GetStreakResponse
+	133, // 196: memba.v1.MultisigService.GetReplyNotifications:output_type -> memba.v1.GetReplyNotificationsResponse
+	135, // 197: memba.v1.MultisigService.GetFeedStats:output_type -> memba.v1.GetFeedStatsResponse
+	138, // 198: memba.v1.MultisigService.GetModerationLog:output_type -> memba.v1.GetModerationLogResponse
+	140, // 199: memba.v1.MultisigService.GetFlaggedPosts:output_type -> memba.v1.GetFlaggedPostsResponse
+	142, // 200: memba.v1.MultisigService.GetLinkPreview:output_type -> memba.v1.GetLinkPreviewResponse
+	146, // 201: memba.v1.MultisigService.GetPostReactions:output_type -> memba.v1.GetPostReactionsResponse
+	146, // [146:202] is the sub-list for method output_type
+	90,  // [90:146] is the sub-list for method input_type
+	90,  // [90:90] is the sub-list for extension type_name
+	90,  // [90:90] is the sub-list for extension extendee
+	0,   // [0:90] is the sub-list for field type_name
 }
 
 func init() { file_memba_v1_memba_proto_init() }
@@ -10120,7 +10225,7 @@ func file_memba_v1_memba_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_memba_v1_memba_proto_rawDesc), len(file_memba_v1_memba_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   144,
+			NumMessages:   146,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

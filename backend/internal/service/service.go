@@ -102,6 +102,10 @@ type MultisigService struct {
 	// zero value is off: the SIWE RPCs answer Unimplemented and no EVM token
 	// validates.
 	siwe siweConfig
+	// walletSessions opens the memba session of a login through the Adena
+	// IdP (SetWalletSessions). nil: GetWalletSessionToken answers
+	// Unimplemented.
+	walletSessions WalletSessionClaimer
 	// Safes (EVM multisig) lists and names: off unless Safe chains are configured.
 	safes safeRegistry
 

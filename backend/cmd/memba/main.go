@@ -1255,6 +1255,17 @@ func rateLimitMiddleware(endpoint string, next http.Handler) http.Handler {
 			}
 		}
 
+		// Stricter per-IP limit for the wallet session exchange: one call per
+		// login, and a token naming an unknown kid makes the server fetch the
+		// Keycloak realm's JWKS again.
+		if endpoint == "rpc" && strings.HasSuffix(r.URL.Path, "/GetWalletSessionToken") {
+			if !limiter.Allow(ip, "wallet_session") {
+				slog.Warn("rate limited", "ip", ip, "endpoint", "wallet_session")
+				http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+				return
+			}
+		}
+
 		// Stricter per-IP limit for Sign/Complete transaction RPCs.
 		if endpoint == "rpc" && (strings.HasSuffix(r.URL.Path, "/SignTransaction") || strings.HasSuffix(r.URL.Path, "/CompleteTransaction")) {
 			if !limiter.Allow(ip, "tx") {

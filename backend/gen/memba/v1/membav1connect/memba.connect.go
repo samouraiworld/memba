@@ -45,6 +45,9 @@ const (
 	// MultisigServiceGetSiweTokenProcedure is the fully-qualified name of the MultisigService's
 	// GetSiweToken RPC.
 	MultisigServiceGetSiweTokenProcedure = "/memba.v1.MultisigService/GetSiweToken"
+	// MultisigServiceGetWalletSessionTokenProcedure is the fully-qualified name of the
+	// MultisigService's GetWalletSessionToken RPC.
+	MultisigServiceGetWalletSessionTokenProcedure = "/memba.v1.MultisigService/GetWalletSessionToken"
 	// MultisigServiceCreateOrJoinMultisigProcedure is the fully-qualified name of the MultisigService's
 	// CreateOrJoinMultisig RPC.
 	MultisigServiceCreateOrJoinMultisigProcedure = "/memba.v1.MultisigService/CreateOrJoinMultisig"
@@ -207,6 +210,11 @@ type MultisigServiceClient interface {
 	// server enables it; returns Unimplemented otherwise.
 	GetSiweChallenge(context.Context, *connect.Request[v1.GetSiweChallengeRequest]) (*connect.Response[v1.GetSiweChallengeResponse], error)
 	GetSiweToken(context.Context, *connect.Request[v1.GetSiweTokenRequest]) (*connect.Response[v1.GetSiweTokenResponse], error)
+	// Auth — one Adena signature, two sessions (ADR-003): exchanges the Keycloak
+	// ID token of a login brokered through the realm's Adena IdP for the memba
+	// session that same signature asked for. Off unless the server enables it;
+	// returns Unimplemented otherwise.
+	GetWalletSessionToken(context.Context, *connect.Request[v1.GetWalletSessionTokenRequest]) (*connect.Response[v1.GetWalletSessionTokenResponse], error)
 	// Multisig — CRUD
 	CreateOrJoinMultisig(context.Context, *connect.Request[v1.CreateOrJoinMultisigRequest]) (*connect.Response[v1.CreateOrJoinMultisigResponse], error)
 	MultisigInfo(context.Context, *connect.Request[v1.MultisigInfoRequest]) (*connect.Response[v1.MultisigInfoResponse], error)
@@ -331,6 +339,12 @@ func NewMultisigServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			httpClient,
 			baseURL+MultisigServiceGetSiweTokenProcedure,
 			connect.WithSchema(multisigServiceMethods.ByName("GetSiweToken")),
+			connect.WithClientOptions(opts...),
+		),
+		getWalletSessionToken: connect.NewClient[v1.GetWalletSessionTokenRequest, v1.GetWalletSessionTokenResponse](
+			httpClient,
+			baseURL+MultisigServiceGetWalletSessionTokenProcedure,
+			connect.WithSchema(multisigServiceMethods.ByName("GetWalletSessionToken")),
 			connect.WithClientOptions(opts...),
 		),
 		createOrJoinMultisig: connect.NewClient[v1.CreateOrJoinMultisigRequest, v1.CreateOrJoinMultisigResponse](
@@ -648,6 +662,7 @@ type multisigServiceClient struct {
 	getToken               *connect.Client[v1.GetTokenRequest, v1.GetTokenResponse]
 	getSiweChallenge       *connect.Client[v1.GetSiweChallengeRequest, v1.GetSiweChallengeResponse]
 	getSiweToken           *connect.Client[v1.GetSiweTokenRequest, v1.GetSiweTokenResponse]
+	getWalletSessionToken  *connect.Client[v1.GetWalletSessionTokenRequest, v1.GetWalletSessionTokenResponse]
 	createOrJoinMultisig   *connect.Client[v1.CreateOrJoinMultisigRequest, v1.CreateOrJoinMultisigResponse]
 	multisigInfo           *connect.Client[v1.MultisigInfoRequest, v1.MultisigInfoResponse]
 	multisigs              *connect.Client[v1.MultisigsRequest, v1.MultisigsResponse]
@@ -719,6 +734,11 @@ func (c *multisigServiceClient) GetSiweChallenge(ctx context.Context, req *conne
 // GetSiweToken calls memba.v1.MultisigService.GetSiweToken.
 func (c *multisigServiceClient) GetSiweToken(ctx context.Context, req *connect.Request[v1.GetSiweTokenRequest]) (*connect.Response[v1.GetSiweTokenResponse], error) {
 	return c.getSiweToken.CallUnary(ctx, req)
+}
+
+// GetWalletSessionToken calls memba.v1.MultisigService.GetWalletSessionToken.
+func (c *multisigServiceClient) GetWalletSessionToken(ctx context.Context, req *connect.Request[v1.GetWalletSessionTokenRequest]) (*connect.Response[v1.GetWalletSessionTokenResponse], error) {
+	return c.getWalletSessionToken.CallUnary(ctx, req)
 }
 
 // CreateOrJoinMultisig calls memba.v1.MultisigService.CreateOrJoinMultisig.
@@ -985,6 +1005,11 @@ type MultisigServiceHandler interface {
 	// server enables it; returns Unimplemented otherwise.
 	GetSiweChallenge(context.Context, *connect.Request[v1.GetSiweChallengeRequest]) (*connect.Response[v1.GetSiweChallengeResponse], error)
 	GetSiweToken(context.Context, *connect.Request[v1.GetSiweTokenRequest]) (*connect.Response[v1.GetSiweTokenResponse], error)
+	// Auth — one Adena signature, two sessions (ADR-003): exchanges the Keycloak
+	// ID token of a login brokered through the realm's Adena IdP for the memba
+	// session that same signature asked for. Off unless the server enables it;
+	// returns Unimplemented otherwise.
+	GetWalletSessionToken(context.Context, *connect.Request[v1.GetWalletSessionTokenRequest]) (*connect.Response[v1.GetWalletSessionTokenResponse], error)
 	// Multisig — CRUD
 	CreateOrJoinMultisig(context.Context, *connect.Request[v1.CreateOrJoinMultisigRequest]) (*connect.Response[v1.CreateOrJoinMultisigResponse], error)
 	MultisigInfo(context.Context, *connect.Request[v1.MultisigInfoRequest]) (*connect.Response[v1.MultisigInfoResponse], error)
@@ -1105,6 +1130,12 @@ func NewMultisigServiceHandler(svc MultisigServiceHandler, opts ...connect.Handl
 		MultisigServiceGetSiweTokenProcedure,
 		svc.GetSiweToken,
 		connect.WithSchema(multisigServiceMethods.ByName("GetSiweToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	multisigServiceGetWalletSessionTokenHandler := connect.NewUnaryHandler(
+		MultisigServiceGetWalletSessionTokenProcedure,
+		svc.GetWalletSessionToken,
+		connect.WithSchema(multisigServiceMethods.ByName("GetWalletSessionToken")),
 		connect.WithHandlerOptions(opts...),
 	)
 	multisigServiceCreateOrJoinMultisigHandler := connect.NewUnaryHandler(
@@ -1423,6 +1454,8 @@ func NewMultisigServiceHandler(svc MultisigServiceHandler, opts ...connect.Handl
 			multisigServiceGetSiweChallengeHandler.ServeHTTP(w, r)
 		case MultisigServiceGetSiweTokenProcedure:
 			multisigServiceGetSiweTokenHandler.ServeHTTP(w, r)
+		case MultisigServiceGetWalletSessionTokenProcedure:
+			multisigServiceGetWalletSessionTokenHandler.ServeHTTP(w, r)
 		case MultisigServiceCreateOrJoinMultisigProcedure:
 			multisigServiceCreateOrJoinMultisigHandler.ServeHTTP(w, r)
 		case MultisigServiceMultisigInfoProcedure:
@@ -1548,6 +1581,10 @@ func (UnimplementedMultisigServiceHandler) GetSiweChallenge(context.Context, *co
 
 func (UnimplementedMultisigServiceHandler) GetSiweToken(context.Context, *connect.Request[v1.GetSiweTokenRequest]) (*connect.Response[v1.GetSiweTokenResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("memba.v1.MultisigService.GetSiweToken is not implemented"))
+}
+
+func (UnimplementedMultisigServiceHandler) GetWalletSessionToken(context.Context, *connect.Request[v1.GetWalletSessionTokenRequest]) (*connect.Response[v1.GetWalletSessionTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("memba.v1.MultisigService.GetWalletSessionToken is not implemented"))
 }
 
 func (UnimplementedMultisigServiceHandler) CreateOrJoinMultisig(context.Context, *connect.Request[v1.CreateOrJoinMultisigRequest]) (*connect.Response[v1.CreateOrJoinMultisigResponse], error) {
