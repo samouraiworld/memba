@@ -14,6 +14,7 @@
 import Keycloak, { type KeycloakTokenParsed } from "keycloak-js"
 import type { KeycloakSettings } from "../lib/config"
 import { hasAuthCallback, type AccountUser } from "./accountContext"
+import { saveReturnQuery } from "./returnQuery"
 
 /** The client whose "admin" role shows the gnomonitoring admin panel link. */
 export const ADMIN_ROLE_CLIENT = "gnomonitoring-panel"
@@ -65,7 +66,8 @@ function ensurePromiseWithResolvers(): void {
 }
 
 /** Where sign-in and sign-out come back to: this page, without its query or
- *  fragment, so neither travels to the sign-in host or lands in its logs. */
+ *  fragment, so neither travels to the sign-in host or lands in its logs. The
+ *  query waits in this tab (returnQuery.ts) and is put back on the return. */
 function currentPage(): string {
     return window.location.origin + window.location.pathname
 }
@@ -110,7 +112,7 @@ export async function loadKeycloak(settings: KeycloakSettings): Promise<AccountC
             listeners.add(listener)
             return () => { listeners.delete(listener) }
         },
-        openSignIn: () => { void kc.login({ redirectUri: currentPage() }) },
+        openSignIn: () => { saveReturnQuery(); void kc.login({ redirectUri: currentPage() }) },
         getToken: async () => {
             if (!kc.authenticated) return null
             try {
@@ -126,6 +128,7 @@ export async function loadKeycloak(settings: KeycloakSettings): Promise<AccountC
                 localStorage.setItem(SIGNED_OUT_KEY, String(Date.now()))
                 localStorage.removeItem(SIGNED_OUT_KEY)
             } catch { /* storage unavailable: other tabs lose the session at their next refresh */ }
+            saveReturnQuery()
             return kc.logout({ redirectUri: currentPage() })
         },
     }

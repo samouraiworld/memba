@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { KEYCLOAK_SETTINGS, type KeycloakSettings } from "../lib/config"
 import { AccountContext, hasAuthCallback, type AccountApi, type AccountStatus, type AccountUser } from "./accountContext"
 import type { AccountClient } from "./loadKeycloak"
+import { restoreReturnQuery } from "./returnQuery"
 
 export const LOAD_TIMEOUT_MS = 10_000
 /** Set while a session exists, so a returning member's sign-in client loads at once; a guest never has it. */
@@ -33,6 +34,9 @@ export function AccountProvider({ children, settings = KEYCLOAK_SETTINGS }: { ch
     // Read once, at the first render: a remembered session, or the return of a
     // sign-in redirect, loads at once even if the app rewrites the URL later.
     const [arrival] = useState(() => {
+        // Before the router reads the URL: the query a sign-in or sign-out
+        // round trip left behind (the provider is mounted above the router).
+        restoreReturnQuery()
         const callback = hasAuthCallback(window.location.hash) ? window.location.hash : null
         return { callback, startAtOnce: !!settings && (remembered() || callback !== null) }
     })
