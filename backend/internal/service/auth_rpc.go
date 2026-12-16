@@ -46,12 +46,7 @@ func (s *MultisigService) GetToken(
 	// the accepted set so a login for a chain we do not serve is refused HERE
 	// (F-29) rather than minting a token that ValidateToken then rejects on
 	// every call for the rest of its lifetime.
-	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), auth.LoginPolicy{
-		Domains:          s.loginDomains,
-		ConsumeNonce:     s.consumeLoginNonce(ctx),
-		DefaultChainID:   s.chainID,
-		AcceptedChainIDs: s.acceptedChainIDs,
-	})
+	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), s.WalletLoginPolicy(ctx))
 	if errors.Is(err, errLoginNonceStore) {
 		return nil, internalError("login nonce", err)
 	}
@@ -60,6 +55,18 @@ func (s *MultisigService) GetToken(
 		return nil, tokenDenied(err)
 	}
 	return connect.NewResponse(&membav1.GetTokenResponse{AuthToken: token}), nil
+}
+
+// WalletLoginPolicy is the policy every Gno wallet proof is checked against:
+// the direct login (GetToken) and the OIDC micro-IdP use the same accepted
+// chains and the same single-use nonce store (adena_used_nonces).
+func (s *MultisigService) WalletLoginPolicy(ctx context.Context) auth.LoginPolicy {
+	return auth.LoginPolicy{
+		Domains:          s.loginDomains,
+		ConsumeNonce:     s.consumeLoginNonce(ctx),
+		DefaultChainID:   s.chainID,
+		AcceptedChainIDs: s.acceptedChainIDs,
+	}
 }
 
 // errLoginNonceStore marks a failure of the used-nonce table itself: nothing
