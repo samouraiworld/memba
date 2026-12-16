@@ -49,6 +49,9 @@ const (
 	// kid the cache does not hold (a rotation, or a forged token) asks the
 	// realm at most once per pause, process-wide.
 	keycloakKeyRefetch = 30 * time.Second
+	// keycloakKeyMaxAge is how long a fetched key set is used before it is
+	// fetched again, so that a key the realm removed stops verifying.
+	keycloakKeyMaxAge = 10 * time.Minute
 	// maxJWKSBody bounds the JWKS read, in bytes.
 	maxJWKSBody = 1 << 20
 )
@@ -79,8 +82,8 @@ type KeycloakIdentity struct {
 // realm that is down never stops memba from starting (the exchange then
 // answers unavailable and retries discovery after keycloakDiscoveryRetry).
 // The realm's JWKS is cached by realmKeys, which fetches it again when a
-// token names a kid it does not hold (key rotation), at most once per
-// keycloakKeyRefetch.
+// token names a kid it does not hold (key rotation) or the set is older than
+// keycloakKeyMaxAge, at most once per keycloakKeyRefetch.
 type keycloakVerifier struct {
 	issuer, clientID string
 	client           *http.Client
@@ -167,35 +170,41 @@ func (k *keycloakVerifier) discover() (*realmKeys, error) {
 		slog.Warn("wallet session: keycloak discovery failed", "issuer", k.issuer, "error", err)
 		return nil, fmt.Errorf("%w: discovery: %w", auth.ErrWalletSessionUnavailable, err)
 	}
-	k.keys = &realmKeys{url: meta.JWKSURI, client: k.client, now: k.now, pause: keycloakKeyRefetch}
+	k.keys = &realmKeys{url: meta.JWKSURI, client: k.client, now: k.now, pause: keycloakKeyRefetch, maxAge: keycloakKeyMaxAge}
 	return k.keys, nil
 }
 
-// realmKeys caches the realm's signing keys by kid. A kid it does not hold
-// makes it fetch the JWKS again, unless a fetch started less than pause ago:
-// that kid is then refused (or, if that fetch failed, answered unavailable)
-// without asking the realm. Concurrent misses share one fetch.
+// realmKeys caches the realm's signing keys by kid. A kid it does not hold,
+// or a set older than maxAge, makes it fetch the JWKS again, unless a fetch
+// started less than pause ago: the realm is then not asked. Concurrent
+// fetches are one.
 type realmKeys struct {
 	url    string
 	client *http.Client
 	now    func() time.Time
 	pause  time.Duration
+	maxAge time.Duration
 	group  singleflight.Group
 
 	mu        sync.Mutex
 	keys      map[string]jose.JSONWebKey
+	keysAt    time.Time // start of the fetch that gave keys, zero before
 	fetchedAt time.Time // start of the last fetch, zero before the first
 	fetchErr  error     // why the last fetch failed, nil if it did not
 }
 
-// key returns the realm key named kid. Errors: auth.ErrWalletSessionRefused
-// when the realm does not publish kid, auth.ErrWalletSessionUnavailable when
-// its JWKS could not be fetched.
-func (r *realmKeys) key(ctx context.Context, kid string) (jose.JSONWebKey, error) {
+// key returns the realm key named kid, for a token whose unverified iat is
+// issuedAt (used only to choose the error, never to accept). Errors:
+// auth.ErrWalletSessionRefused when the realm does not publish kid,
+// auth.ErrWalletSessionUnavailable when its JWKS could not be fetched, or
+// when kid may be a key published after the last fetch, which the pause
+// keeps from being fetched yet (a retry can succeed).
+func (r *realmKeys) key(ctx context.Context, kid string, issuedAt time.Time) (jose.JSONWebKey, error) {
 	r.mu.Lock()
 	key, ok := r.keys[kid]
+	fresh := !r.keysAt.IsZero() && r.now().Sub(r.keysAt) < r.maxAge
 	r.mu.Unlock()
-	if ok {
+	if ok && fresh {
 		return key, nil
 	}
 	ch := r.group.DoChan("jwks", func() (any, error) { return nil, r.refetch() })
@@ -204,16 +213,28 @@ func (r *realmKeys) key(ctx context.Context, kid string) (jose.JSONWebKey, error
 		return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, ctx.Err())
 	case res := <-ch:
 		if res.Err != nil {
+			if ok {
+				// A stale key is still used when the refresh fails: a realm
+				// whose JWKS is unreachable for a while must not stop every
+				// login. The price: a key the realm removed meanwhile stays
+				// accepted until a refresh succeeds.
+				return key, nil
+			}
 			return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, res.Err)
 		}
 	}
+	now := r.now()
 	r.mu.Lock()
 	key, ok = r.keys[kid]
+	keysAt := r.keysAt
 	r.mu.Unlock()
-	if !ok {
-		return jose.JSONWebKey{}, refused("kid %q is not in the realm's JWKS", kid)
+	if ok {
+		return key, nil
 	}
-	return key, nil
+	if issuedAt.After(keysAt) && !issuedAt.After(now.Add(keycloakClockSkew)) {
+		return jose.JSONWebKey{}, fmt.Errorf("%w: kid %q unknown, token issued after the last jwks fetch", auth.ErrWalletSessionUnavailable, kid)
+	}
+	return jose.JSONWebKey{}, refused("kid %q is not in the realm's JWKS", kid)
 }
 
 // refetch fetches the JWKS unless a fetch started less than pause ago; it
@@ -225,7 +246,8 @@ func (r *realmKeys) refetch() error {
 		r.mu.Unlock()
 		return err
 	}
-	r.fetchedAt = r.now()
+	started := r.now()
+	r.fetchedAt = started
 	r.mu.Unlock()
 
 	keys, err := r.fetch()
@@ -236,7 +258,7 @@ func (r *realmKeys) refetch() error {
 		slog.Warn("wallet session: keycloak jwks fetch failed", "url", r.url, "error", err)
 		return err
 	}
-	r.keys = keys
+	r.keys, r.keysAt = keys, started
 	return nil
 }
 
@@ -290,6 +312,18 @@ func (r *realmKeys) fetch() (map[string]jose.JSONWebKey, error) {
 	return keys, nil
 }
 
+// unverifiedIssuedAt is the iat of a token whose signature is not checked
+// yet, zero if it has none. Only for choosing an error class.
+func unverifiedIssuedAt(jws *jose.JSONWebSignature) time.Time {
+	var c struct {
+		IssuedAt *float64 `json:"iat"`
+	}
+	if json.Unmarshal(jws.UnsafePayloadWithoutVerification(), &c) != nil || c.IssuedAt == nil {
+		return time.Time{}
+	}
+	return time.Unix(int64(*c.IssuedAt), 0)
+}
+
 // keycloakClaims are the claims read beyond those go-oidc checks. A claim of
 // the wrong JSON type (adena_auth_time as a number, say) fails the decoding,
 // and so the token.
@@ -336,7 +370,7 @@ func (k *keycloakVerifier) Verify(ctx context.Context, raw string) (KeycloakIden
 	}
 	// The key is resolved here, not by go-oidc: a JWKS that cannot be
 	// fetched is unavailable, a kid the realm does not publish is refused.
-	key, err := keys.key(ctx, header.KeyID)
+	key, err := keys.key(ctx, header.KeyID, unverifiedIssuedAt(jws))
 	if err != nil {
 		return KeycloakIdentity{}, err
 	}

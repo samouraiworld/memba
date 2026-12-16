@@ -15,6 +15,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -118,6 +119,13 @@ func (f *fakeKeycloak) addKey(kid string, alg jose.SignatureAlgorithm, published
 	if published {
 		f.public = append(f.public, jose.JSONWebKey{Key: pub, KeyID: kid, Algorithm: string(alg), Use: "sig"})
 	}
+}
+
+// unpublish removes key kid from the JWKS (it still signs).
+func (f *fakeKeycloak) unpublish(kid string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.public = slices.DeleteFunc(f.public, func(k jose.JSONWebKey) bool { return k.KeyID == kid })
 }
 
 // sign is an ID token of claims signed with key kid, header kid and typ JWT.
@@ -612,6 +620,66 @@ func TestWalletSessionChainCheckedBeforeClaim(t *testing.T) {
 	}
 	if e.status(id) != "pending" {
 		t.Fatalf("a refused chain spent the pending session: %s", e.status(id))
+	}
+}
+
+// Within the refetch pause, a kid the cache does not hold on a token issued
+// after the last fetch may be a key the realm rotated in since: unavailable
+// (retry), not refused. A token issued before that fetch is refused: the
+// fetch would have seen its key.
+func TestWalletSessionRotationDuringPause(t *testing.T) {
+	e := newWSEnv(t)
+	first := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(first))); err != nil {
+		t.Fatal(err)
+	}
+	fetchedAt := e.h.clock.t
+	e.h.clock.t = e.h.clock.t.Add(10 * time.Second)
+	e.kc.addKey("rsa-2", jose.RS256, true) // the realm rotates after the fetch
+	rotated := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated))); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("new kid issued after the fetch, within the pause: want unavailable, got %v", err)
+	}
+	e.kc.addKey("rsa-forged", jose.RS256, false)
+	old := e.goodClaims(rotated)
+	old["iat"] = fetchedAt.Unix()
+	_, err := e.mint(e.kc.sign("rsa-forged", old))
+	wantDenied(t, err)
+	if e.kc.jwksHits.Load() != 1 || e.status(rotated) != "pending" {
+		t.Fatalf("jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(rotated))
+	}
+	e.h.clock.t = fetchedAt.Add(keycloakKeyRefetch)
+	if _, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated))); err != nil {
+		t.Fatalf("after the pause: %v", err)
+	}
+}
+
+// Cached keys are revalidated after keycloakKeyMaxAge: a key the realm no
+// longer publishes is refused. If that refresh fails, the old set is kept,
+// for availability.
+func TestWalletSessionStaleKeys(t *testing.T) {
+	e := newWSEnv(t)
+	id := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("ec-1", e.goodClaims(id))); err != nil {
+		t.Fatal(err)
+	}
+	e.kc.unpublish("ec-1")
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyMaxAge)
+	removed := e.pending("pending", PendingSessionLifetime)
+	_, err := e.mint(e.kc.sign("ec-1", e.goodClaims(removed)))
+	wantDenied(t, err)
+	if e.kc.jwksHits.Load() != 2 || e.status(removed) != "pending" {
+		t.Fatalf("removed key: jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(removed))
+	}
+
+	e.kc.jwksDown.Store(true)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyMaxAge)
+	kept := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(kept))); err != nil {
+		t.Fatalf("stale key while the JWKS is down: %v", err)
+	}
+	if e.kc.jwksHits.Load() != 3 {
+		t.Fatalf("jwks fetched %d times, want 3", e.kc.jwksHits.Load())
 	}
 }
 
