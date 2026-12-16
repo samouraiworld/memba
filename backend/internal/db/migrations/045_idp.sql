@@ -8,6 +8,9 @@
 -- address and chain, and the exact payload the wallet signs. id is the
 -- broker_tx_id (base64url of 32 random bytes). payload_nonce is the payload's
 -- nonce, consumed in adena_used_nonces. expires_at = created_at + 120 s.
+-- client_net is a keyed hash (HMAC-SHA256) of the client's network (IPv4 /32,
+-- IPv6 /64), never the address: start caps the live started attempts per
+-- network.
 CREATE TABLE IF NOT EXISTS idp_auth_requests (
     id             TEXT    PRIMARY KEY,
     client_id      TEXT    NOT NULL,
@@ -23,11 +26,15 @@ CREATE TABLE IF NOT EXISTS idp_auth_requests (
     payload_nonce  TEXT    NOT NULL UNIQUE,
     status         TEXT    NOT NULL CHECK (status IN ('started', 'signed', 'aborted')),
     created_at     INTEGER NOT NULL,
-    expires_at     INTEGER NOT NULL
+    expires_at     INTEGER NOT NULL,
+    client_net     TEXT    NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_idp_auth_requests_expires_at
     ON idp_auth_requests (expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_idp_auth_requests_client_net
+    ON idp_auth_requests (client_net, status, expires_at);
 
 -- Authorization codes: code_hash = sha256 hex of 256 random bits. Single use
 -- (deleted by the /token exchange that reads it), 60 s.

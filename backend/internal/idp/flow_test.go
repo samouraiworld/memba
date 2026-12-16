@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -664,6 +665,88 @@ func TestExpiredRequest(t *testing.T) {
 	redirectParams(t, h.complete(s, w.signPayload(t, testChain, s.payload)))
 }
 
+// Each client network (IPv4 /32, IPv6 /64, as the rate limiter sees the
+// client) holds at most maxStartedPerNetwork live started attempts; the
+// global cap counts live attempts only, not those in their cancel grace. The
+// network is stored as a keyed hash, never as an address.
+func TestStartPerNetworkQuota(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	w := newWallet(t)
+	from := func(addr string) func(*http.Request) { return func(r *http.Request) { r.RemoteAddr = addr } }
+	start := func(addr string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := startRequest{Query: authorizeQuery(newPKCE(t), false).Encode(), Address: w.address, ChainID: testChain}
+		return h.postJSON("/v1/authorize/start", body, from(addr))
+	}
+	for i := range maxStartedPerNetwork {
+		if r := start(fmt.Sprintf("[2001:db8:1:2::%x]:443", i+1)); r.Code != http.StatusOK {
+			t.Fatalf("start %d: %d %s", i, r.Code, r.Body)
+		}
+	}
+	if r := start("[2001:db8:1:2:ffff::1]:443"); r.Code != http.StatusTooManyRequests || oauthErrorOf(t, r) != "rate_limited" {
+		t.Fatalf("start past the quota of a /64: %d %s", r.Code, r.Body)
+	}
+	if r := start("[2001:db8:1:3::1]:443"); r.Code != http.StatusOK {
+		t.Fatalf("another /64: %d %s", r.Code, r.Body)
+	}
+	for i := range maxStartedPerNetwork {
+		if r := start("198.51.100.7:1000"); r.Code != http.StatusOK {
+			t.Fatalf("IPv4 start %d: %d %s", i, r.Code, r.Body)
+		}
+	}
+	if r := start("198.51.100.7:1001"); r.Code != http.StatusTooManyRequests {
+		t.Fatalf("IPv4 past the quota: %d %s", r.Code, r.Body)
+	}
+	if r := start("198.51.100.8:1000"); r.Code != http.StatusOK {
+		t.Fatalf("another IPv4 address: %d %s", r.Code, r.Body)
+	}
+	var nets []string
+	rows, err := h.db.Query(`SELECT DISTINCT client_net FROM idp_auth_requests`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == "" || strings.Contains(n, "2001") || strings.Contains(n, "198.51") {
+			t.Fatalf("client network stored as %q", n)
+		}
+		nets = append(nets, n)
+	}
+	if err := rows.Err(); err != nil || len(nets) != 4 {
+		t.Fatalf("%d distinct networks, want 4 (%v)", len(nets), err)
+	}
+
+	// A cancelled attempt frees its slot; so does expiry.
+	var id string
+	if err := h.db.QueryRow(`SELECT id FROM idp_auth_requests WHERE status = 'started' AND client_net =
+		(SELECT client_net FROM idp_auth_requests GROUP BY client_net HAVING COUNT(*) = ? LIMIT 1) LIMIT 1`, maxStartedPerNetwork).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`UPDATE idp_auth_requests SET status = 'aborted' WHERE id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	h.clock.t = h.clock.t.Add(RequestLifetime)
+	if r := start("198.51.100.7:1002"); r.Code != http.StatusOK {
+		t.Fatalf("after expiry: %d %s", r.Code, r.Body)
+	}
+
+	// Attempts in their cancel grace do not count against the global cap.
+	now := h.clock.t.Unix()
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO idp_auth_requests (id, client_id, redirect_uri, state, oidc_nonce, code_challenge, scopes,
+			cookie_hash, address, chain_id, payload, payload_nonce, status, created_at, expires_at, client_net)
+		SELECT 'g' || i, 'c', 'r', 's', 'n', 'cc', 'sc', 'h', 'a', 'ch', 'p', 'gn' || i, 'aborted', ?, ?, 'x' FROM n`,
+		maxAuthRequests, now-200, now-80); err != nil {
+		t.Fatal(err)
+	}
+	if r := start("198.51.100.9:1000"); r.Code != http.StatusOK {
+		t.Fatalf("expired attempts in their grace filled the cap: %d %s", r.Code, r.Body)
+	}
+}
+
 // A store failure in complete is a server_error, never invalid_proof (which
 // tells the user to update Adena), and spends nothing: the payload nonce is
 // consumed in the transaction that issues the code, so the same signature
@@ -708,8 +791,8 @@ func TestStartBoundsStoredAttempts(t *testing.T) {
 	now := h.clock.t.Unix()
 	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
 		INSERT INTO idp_auth_requests (id, client_id, redirect_uri, state, oidc_nonce, code_challenge, scopes,
-			cookie_hash, address, chain_id, payload, payload_nonce, status, created_at, expires_at)
-		SELECT 'r' || i, 'c', 'r', 's', 'n', 'cc', 'sc', 'h', 'a', 'ch', 'p', 'pn' || i, 'started', ?, ? FROM n`,
+			cookie_hash, address, chain_id, payload, payload_nonce, status, created_at, expires_at, client_net)
+		SELECT 'r' || i, 'c', 'r', 's', 'n', 'cc', 'sc', 'h', 'a', 'ch', 'p', 'pn' || i, 'started', ?, ?, 'n' || i FROM n`,
 		maxAuthRequests, now, now+120); err != nil {
 		t.Fatal(err)
 	}

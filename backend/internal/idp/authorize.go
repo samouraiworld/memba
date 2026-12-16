@@ -42,11 +42,16 @@ const (
 	errRequestExpired  = "expired_request"
 	errRequestFinished = "request_finished"
 	errUnavailable     = "temporarily_unavailable"
-	// maxAuthRequests caps the sign-in attempts stored at once, whatever their
-	// status: start is unauthenticated and an attempt holds up to ~9 KB
-	// (state and nonce of 4 KB each), so the table stays under ~90 MB
-	// between two prunes. Past the cap start answers 503.
+	// maxAuthRequests caps the live (not yet expired) sign-in attempts,
+	// whatever their status: start is unauthenticated and an attempt holds
+	// up to ~9 KB (state and nonce of 4 KB each). Past the cap start answers
+	// 503. Attempts in their cancel grace do not count, so that the cap
+	// cannot be held for 420 s by attempts that lived 120 s.
 	maxAuthRequests = 10000
+	// maxStartedPerNetwork caps the live started attempts of one client
+	// network (IPv4 /32, IPv6 /64), so that a few networks cannot fill
+	// maxAuthRequests. Past it start answers 429.
+	maxStartedPerNetwork = 10
 	// startPruneBatch is how many expired attempts, and expired codes, each
 	// start deletes.
 	startPruneBatch = 100
@@ -236,15 +241,19 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pruneBatch(r.Context(), now)
+	clientNet := s.clientNet(r)
 	// One statement counts and inserts, so concurrent starts cannot pass the
-	// cap together.
+	// caps together.
 	res, err := s.deps.DB.ExecContext(r.Context(), `INSERT INTO idp_auth_requests
 		(id, client_id, redirect_uri, state, oidc_nonce, code_challenge, scopes, cookie_hash,
-		 address, chain_id, payload, payload_nonce, status, created_at, expires_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?
-		WHERE (SELECT COUNT(*) FROM idp_auth_requests) < ?`,
+		 address, chain_id, payload, payload_nonce, status, created_at, expires_at, client_net)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?, ?
+		WHERE (SELECT COUNT(*) FROM idp_auth_requests WHERE expires_at > ?) < ?
+		  AND (SELECT COUNT(*) FROM idp_auth_requests
+		       WHERE client_net = ? AND status = 'started' AND expires_at > ?) < ?`,
 		id, req.ClientID, req.RedirectURI, req.State, req.Nonce, req.CodeChallenge, req.Scopes, sha256Hex(cookie),
-		in.Address, in.ChainID, payload, nonce, now.Unix(), expires.Unix(), maxAuthRequests)
+		in.Address, in.ChainID, payload, nonce, now.Unix(), expires.Unix(), clientNet,
+		now.Unix(), maxAuthRequests, clientNet, now.Unix(), maxStartedPerNetwork)
 	var stored int64
 	if err == nil {
 		stored, err = res.RowsAffected()
@@ -255,6 +264,13 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if stored != 1 {
+		var started int
+		err := s.deps.DB.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM idp_auth_requests
+			WHERE client_net = ? AND status = 'started' AND expires_at > ?`, clientNet, now.Unix()).Scan(&started)
+		if err == nil && started >= maxStartedPerNetwork {
+			writeError(w, http.StatusTooManyRequests, "rate_limited")
+			return
+		}
 		slog.Warn("idp: sign-in attempts at the cap, start refused", "max", maxAuthRequests)
 		writeError(w, http.StatusServiceUnavailable, errUnavailable)
 		return

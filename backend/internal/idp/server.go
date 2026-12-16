@@ -11,6 +11,7 @@ package idp
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -22,6 +23,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strings"
 	"time"
@@ -88,6 +90,8 @@ type Server struct {
 	deps Deps
 	now  func() time.Time
 	page pageAssets
+	// netKey keys the client network hashes (clientNet).
+	netKey []byte
 }
 
 // chainIDRE is what a chain id may be to go into the signed payload.
@@ -116,7 +120,11 @@ func New(cfg Config, deps Deps) (*Server, error) {
 	if now == nil {
 		now = time.Now
 	}
-	return &Server{cfg: cfg, deps: deps, now: now, page: newPageAssets()}, nil
+	// The subject secret keys sub; a key derived for another purpose keys
+	// the client network hashes.
+	m := hmac.New(sha256.New, cfg.SubjectSecret)
+	_, _ = m.Write([]byte("memba-idp client network v1"))
+	return &Server{cfg: cfg, deps: deps, now: now, page: newPageAssets(), netKey: m.Sum(nil)}, nil
 }
 
 // Handler serves the IdP on the issuer host and passes every other request
@@ -195,6 +203,29 @@ func (s *Server) allowIP(r *http.Request, bucket string) bool {
 	}
 	slog.Warn("rate limited", "ip", ip, "endpoint", bucket)
 	return false
+}
+
+// clientNet is the keyed hash of r's client network: the IP the rate limiter
+// sees (same proxy rules), as an IPv4 /32 or an IPv6 /64. An address that
+// does not parse is hashed as is.
+func (s *Server) clientNet(r *http.Request) string {
+	ip := ratelimit.ExtractIP(s.deps.TrustProxy, r.RemoteAddr, r.Header.Get("X-Forwarded-For"), r.Header.Get("Fly-Client-IP"))
+	network := "raw:" + ip
+	if a, err := netip.ParseAddr(ip); err == nil {
+		a = a.Unmap().WithZone("")
+		bits := 128
+		if a.Is4() {
+			bits = 32
+		} else if a.Is6() {
+			bits = 64
+		}
+		if p, err := a.Prefix(bits); err == nil {
+			network = p.String()
+		}
+	}
+	m := hmac.New(sha256.New, s.netKey)
+	_, _ = m.Write([]byte(network))
+	return base64.RawURLEncoding.EncodeToString(m.Sum(nil))
 }
 
 func (s *Server) allowClient(clientID string) bool {
