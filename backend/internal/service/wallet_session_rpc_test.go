@@ -19,11 +19,23 @@ type fakeClaimer struct {
 	err              error
 	gotToken         string
 	gotLifetime      time.Duration
+	// skipCheck ignores checkChain, as a claimer that forgot it would.
+	skipCheck bool
+	claimed   bool
 }
 
-func (f *fakeClaimer) ClaimWalletSession(_ context.Context, token string, lifetime time.Duration) (string, string, error) {
+func (f *fakeClaimer) ClaimWalletSession(_ context.Context, token string, lifetime time.Duration, checkChain func(string) error) (string, string, error) {
 	f.gotToken, f.gotLifetime = token, lifetime
-	return f.address, f.chainID, f.err
+	if f.err != nil {
+		return "", "", f.err
+	}
+	if !f.skipCheck {
+		if err := checkChain(f.chainID); err != nil {
+			return "", "", err
+		}
+	}
+	f.claimed = true
+	return f.address, f.chainID, nil
 }
 
 func walletSessionService(t *testing.T) *MultisigService {
@@ -75,22 +87,28 @@ func TestGetWalletSessionToken(t *testing.T) {
 	}
 
 	cases := map[string]struct {
-		err   error
-		chain string
-		want  connect.Code
+		err       error
+		chain     string
+		skipCheck bool
+		want      connect.Code
 	}{
-		"refused":                {fmt.Errorf("%w: expired", auth.ErrWalletSessionRefused), "gnoland-1", connect.CodePermissionDenied},
-		"realm unavailable":      {fmt.Errorf("%w: discovery", auth.ErrWalletSessionUnavailable), "gnoland-1", connect.CodeUnavailable},
-		"store failure":          {errors.New("database is locked"), "gnoland-1", connect.CodeInternal},
-		"chain no longer served": {nil, "test13", connect.CodePermissionDenied},
-		"EVM chain":              {nil, "eip155:1", connect.CodePermissionDenied},
+		"refused":                {fmt.Errorf("%w: expired", auth.ErrWalletSessionRefused), "gnoland-1", false, connect.CodePermissionDenied},
+		"realm unavailable":      {fmt.Errorf("%w: discovery", auth.ErrWalletSessionUnavailable), "gnoland-1", false, connect.CodeUnavailable},
+		"store failure":          {errors.New("database is locked"), "gnoland-1", false, connect.CodeInternal},
+		"chain no longer served": {nil, "test13", false, connect.CodePermissionDenied},
+		"EVM chain":              {nil, "eip155:1", false, connect.CodePermissionDenied},
+		"chain past the claimer": {nil, "test13", true, connect.CodePermissionDenied},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			svc.SetWalletSessions(&fakeClaimer{address: addr, chainID: c.chain, err: c.err})
+			claimer := &fakeClaimer{address: addr, chainID: c.chain, err: c.err, skipCheck: c.skipCheck}
+			svc.SetWalletSessions(claimer)
 			token, err := exchangeWalletSession(svc, "kc-id-token")
 			if token != nil || connect.CodeOf(err) != c.want {
 				t.Fatalf("want %v and no token, got %v", c.want, err)
+			}
+			if claimer.claimed && !c.skipCheck {
+				t.Fatal("the session was spent before its chain was checked")
 			}
 			var ce *connect.Error
 			if errors.As(err, &ce) && c.err != nil && ce.Message() != "" {

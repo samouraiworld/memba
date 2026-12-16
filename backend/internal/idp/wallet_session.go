@@ -58,13 +58,15 @@ func NewWalletSessions(cfg Config, deps WalletSessionDeps) (*WalletSessions, err
 // broker_tx_id must hold its gno_address, be pending and not expired. The
 // row then records the Keycloak (iss, sub, sid) and lives as long as the
 // session (lifetime), so that the hourly prune keeps it. It returns the
-// wallet and chain to mint the memba session for.
+// wallet and chain to mint the memba session for. checkChain, if not nil,
+// vets the row's chain before the transaction commits: its error is
+// returned and the session stays pending.
 //
 // Errors: auth.ErrWalletSessionRefused (bad token, no such pending session,
 // already minted, aborted, expired, other wallet), auth.ErrWalletSessionUnavailable
 // (realm not reachable for discovery or its keys), anything else is a store
 // failure.
-func (w *WalletSessions) ClaimWalletSession(ctx context.Context, keycloakIDToken string, lifetime time.Duration) (address, chainID string, err error) {
+func (w *WalletSessions) ClaimWalletSession(ctx context.Context, keycloakIDToken string, lifetime time.Duration, checkChain func(chainID string) error) (address, chainID string, err error) {
 	if lifetime <= 0 {
 		return "", "", errors.New("idp: wallet session lifetime must be positive")
 	}
@@ -92,6 +94,11 @@ func (w *WalletSessions) ClaimWalletSession(ctx context.Context, keycloakIDToken
 	}
 	if err != nil {
 		return "", "", fmt.Errorf("idp: wallet session: %w", err)
+	}
+	if checkChain != nil {
+		if err := checkChain(chainID); err != nil {
+			return "", "", err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return "", "", fmt.Errorf("idp: wallet session: %w", err)

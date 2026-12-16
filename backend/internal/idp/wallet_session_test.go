@@ -591,6 +591,24 @@ func TestWalletSessionKeyRotation(t *testing.T) {
 	}
 }
 
+// The chain policy is checked before the pending session is spent: a chain
+// no longer served refuses the exchange and leaves the session pending, so it
+// can still be exchanged if the chain is served again before it expires.
+func TestWalletSessionChainCheckedBeforeClaim(t *testing.T) {
+	e := newWSEnv(t)
+	id := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.h.db.Exec(`UPDATE idp_pending_sessions SET chain_id = 'test13' WHERE broker_tx_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id)))
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("want permission_denied, got %v", err)
+	}
+	if e.status(id) != "pending" {
+		t.Fatalf("a refused chain spent the pending session: %s", e.status(id))
+	}
+}
+
 // Unknown kids, however many and however concurrent, cost the realm one JWKS
 // fetch per keycloakKeyRefetch, process-wide.
 func TestWalletSessionUnknownKidFlood(t *testing.T) {
@@ -708,7 +726,7 @@ func TestWalletSessionDiscoveryIssuerMismatch(t *testing.T) {
 	id := e.pending("pending", PendingSessionLifetime)
 	claims := e.goodClaims(id)
 	claims["iss"] = cfg.KeycloakIssuer
-	if _, _, err := ws.ClaimWalletSession(context.Background(), e.kc.sign("rsa-1", claims), auth.DefaultTokenDuration); !errors.Is(err, auth.ErrWalletSessionUnavailable) {
+	if _, _, err := ws.ClaimWalletSession(context.Background(), e.kc.sign("rsa-1", claims), auth.DefaultTokenDuration, nil); !errors.Is(err, auth.ErrWalletSessionUnavailable) {
 		t.Fatalf("want unavailable (no realm at that issuer), got %v", err)
 	}
 
@@ -721,7 +739,7 @@ func TestWalletSessionDiscoveryIssuerMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	claims["iss"] = cfg.KeycloakIssuer
-	if _, _, err := ws.ClaimWalletSession(context.Background(), mismatched.sign("rsa-1", claims), auth.DefaultTokenDuration); !errors.Is(err, auth.ErrWalletSessionUnavailable) {
+	if _, _, err := ws.ClaimWalletSession(context.Background(), mismatched.sign("rsa-1", claims), auth.DefaultTokenDuration, nil); !errors.Is(err, auth.ErrWalletSessionUnavailable) {
 		t.Fatalf("want unavailable (discovery issuer mismatch), got %v", err)
 	}
 	if e.status(id) != "pending" {

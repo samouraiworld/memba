@@ -17,9 +17,10 @@ import (
 // It returns the wallet address and chain the session is for. Errors:
 // auth.ErrWalletSessionRefused, auth.ErrWalletSessionUnavailable, or any
 // other for a store failure. lifetime is the session's: the claimer keeps its
-// record that long.
+// record that long. checkChain vets the session's chain before it is spent;
+// its error is returned as is and the session stays claimable.
 type WalletSessionClaimer interface {
-	ClaimWalletSession(ctx context.Context, keycloakIDToken string, lifetime time.Duration) (address, chainID string, err error)
+	ClaimWalletSession(ctx context.Context, keycloakIDToken string, lifetime time.Duration, checkChain func(chainID string) error) (address, chainID string, err error)
 }
 
 // SetWalletSessions turns GetWalletSessionToken on. Wired in cmd/memba when the
@@ -40,8 +41,23 @@ func (s *MultisigService) GetWalletSessionToken(
 	if s.walletSessions == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, nil)
 	}
-	address, chainID, err := s.walletSessions.ClaimWalletSession(ctx, req.Msg.GetKeycloakIdToken(), auth.DefaultTokenDuration)
+	// The chain policy of every Gno login (F-29): never mint a token that
+	// ValidateToken would refuse. The chain was accepted when the sign-in
+	// started; this only matters if the accepted set changed since. It is
+	// checked before the pending session is spent, so such a change does not
+	// burn it.
+	policy := s.WalletLoginPolicy(ctx)
+	var chainErr error
+	var refusedChain string
+	address, chainID, err := s.walletSessions.ClaimWalletSession(ctx, req.Msg.GetKeycloakIdToken(), auth.DefaultTokenDuration,
+		func(chainID string) error {
+			chainErr, refusedChain = policy.CheckChain(chainID), chainID
+			return chainErr
+		})
 	switch {
+	case chainErr != nil:
+		walletSessionLogin("chain_mismatch", "", refusedChain)
+		return nil, tokenDenied(chainErr)
 	case errors.Is(err, auth.ErrWalletSessionUnavailable):
 		slog.Warn("wallet session: keycloak unavailable", "error", err)
 		walletSessionLogin("unavailable", "", "")
@@ -55,10 +71,8 @@ func (s *MultisigService) GetWalletSessionToken(
 	case err != nil:
 		return nil, internalError("wallet session", err)
 	}
-	// The chain policy of every Gno login (F-29): never mint a token that
-	// ValidateToken would refuse. The chain was accepted when the sign-in
-	// started; this only matters if the accepted set changed since.
-	if err := s.WalletLoginPolicy(ctx).CheckChain(chainID); err != nil {
+	// And after the claim, whatever the claimer did.
+	if err := policy.CheckChain(chainID); err != nil {
 		walletSessionLogin("chain_mismatch", address, chainID)
 		return nil, tokenDenied(err)
 	}
