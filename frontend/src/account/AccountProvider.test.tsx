@@ -145,14 +145,56 @@ describe("the optional account", () => {
         expect(urlSeen).toBe("/os/settings#state=s1&session_state=x&code=c1")
     })
 
-    it("never puts the sign-in return over a fragment the app set meanwhile", async () => {
+    it("puts the sign-in return after a fragment the app set meanwhile, keeping the app's fragment", async () => {
         history.replaceState(null, "", "/mainnet/alerts#state=s1&session_state=x&code=c1")
         let urlSeen = ""
         vi.mocked(loadKeycloak).mockImplementation(() => { urlSeen = window.location.pathname + window.location.hash; return new Promise<never>(() => {}) })
         renderWith()
         history.replaceState(null, "", "/os/notes#k=secret")
         await waitFor(() => expect(loadKeycloak).toHaveBeenCalledOnce())
-        expect(urlSeen).toBe("/os/notes#k=secret")
+        expect(urlSeen).toBe("/os/notes#k=secret&state=s1&session_state=x&code=c1")
+        expect(hasAuthCallback(window.location.hash)).toBe(true)
+    })
+
+    it("leaves the URL alone when the sign-in return is still there", async () => {
+        history.replaceState(null, "", "/mainnet/alerts#state=s1&session_state=x&code=c1")
+        let urlSeen = ""
+        vi.mocked(loadKeycloak).mockImplementation(() => { urlSeen = window.location.pathname + window.location.hash; return new Promise<never>(() => {}) })
+        renderWith()
+        await waitFor(() => expect(loadKeycloak).toHaveBeenCalledOnce())
+        expect(urlSeen).toBe("/mainnet/alerts#state=s1&session_state=x&code=c1")
+    })
+
+    it("waits for the remembered session's client before answering getToken, even from a child's first effect", async () => {
+        localStorage.setItem(SESSION_MARKER, "1")
+        const client = fakeClient(ADA)
+        let release!: (c: AccountClient) => void
+        vi.mocked(loadKeycloak).mockReturnValue(new Promise<AccountClient>((r) => { release = r }))
+        const tokens: Promise<string | null>[] = []
+        function EarlyCaller({ onToken }: { onToken: (t: Promise<string | null>) => void }) {
+            const account = useAccount()
+            useEffect(() => { onToken(account.getToken()) }, [account, onToken])
+            return null
+        }
+        const onToken = (t: Promise<string | null>) => { tokens.push(t) }
+        render(<AccountProvider settings={SETTINGS}><EarlyCaller onToken={onToken} /></AccountProvider>)
+        await waitFor(() => expect(loadKeycloak).toHaveBeenCalledOnce())
+        release(client)
+        expect(await tokens[0]).toBe("jwt")
+        expect(loadKeycloak).toHaveBeenCalledOnce()
+    })
+
+    it("answers getToken with null for a guest, without loading the client", async () => {
+        const apis: AccountApi[] = []
+        function Grab({ keep }: { keep: (api: AccountApi) => void }) {
+            const account = useAccount()
+            useEffect(() => { keep(account) }, [account, keep])
+            return null
+        }
+        const keep = (api: AccountApi) => { apis.push(api) }
+        render(<AccountProvider settings={SETTINGS}><Grab keep={keep} /></AccountProvider>)
+        expect(await apis[0].getToken()).toBeNull()
+        expect(loadKeycloak).not.toHaveBeenCalled()
     })
 
     it("forgets a remembered session that the silent check does not find", async () => {

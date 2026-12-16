@@ -43,9 +43,11 @@ export function AccountProvider({ children, settings = KEYCLOAK_SETTINGS }: { ch
     const [user, setUser] = useState<AccountUser | null>(null)
     const client = useRef<AccountClient | null>(null)
     const loading = useRef<Promise<AccountClient | null> | null>(null)
+    const started = useRef(false)
 
     const start = useCallback((): Promise<AccountClient | null> => {
         if (!settings) return Promise.resolve(null)
+        started.current = true
         loading.current ??= (async () => {
             setStatus("loading")
             let timer: ReturnType<typeof setTimeout> | undefined
@@ -54,11 +56,14 @@ export function AccountProvider({ children, settings = KEYCLOAK_SETTINGS }: { ch
             pendingCallback.current = null
             try {
                 const { loadKeycloak } = await import("./loadKeycloak")
-                if (callback && !window.location.hash) {
+                if (callback && !hasAuthCallback(window.location.hash)) {
                     // The app rewrote the URL (OS shell, root redirect) before
-                    // keycloak-js could read the sign-in return: put it back,
-                    // unless the app has set a fragment of its own since.
-                    history.replaceState(history.state, "", window.location.pathname + window.location.search + callback)
+                    // keycloak-js could read the sign-in return: put it back.
+                    // A fragment the app set since stays in front: keycloak-js
+                    // removes only its own parameters once it has read them.
+                    const own = window.location.hash.replace(/^#/, "")
+                    const restored = own ? `#${own}&${callback.replace(/^#/, "")}` : callback
+                    history.replaceState(history.state, "", window.location.pathname + window.location.search + restored)
                 }
                 const c = await Promise.race([
                     loadKeycloak(settings),
@@ -92,10 +97,19 @@ export function AccountProvider({ children, settings = KEYCLOAK_SETTINGS }: { ch
         user,
         // The silent check may already have found a session: then there is nothing to redirect for.
         openSignIn: () => { void start().then((c) => { if (!c || c.user) return; remember(true); c.openSignIn() }) },
-        getToken: async () => client.current?.getToken() ?? null,
+        // While the client loads (a remembered session, a sign-in return), wait
+        // for it instead of answering "no token". A child's effect runs before
+        // the one above, so the arrival's load may not have started yet: start
+        // it here. A guest's client never loads.
+        getToken: async () => {
+            const c = client.current
+                ?? (loading.current ? await loading.current
+                    : startAtOnce && !started.current ? await start() : null)
+            return c ? c.getToken() : null
+        },
         // Forget the session first: the sign-out redirect leaves the page.
         signOut: async () => { remember(false); await client.current?.signOut() },
-    }), [settings, status, user, start])
+    }), [settings, status, user, start, startAtOnce])
 
     return <AccountContext.Provider value={api}>{children}</AccountContext.Provider>
 }
