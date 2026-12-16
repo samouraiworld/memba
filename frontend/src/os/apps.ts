@@ -16,7 +16,7 @@ export type AppTier = "mvp" | "v1.1" | "v1.2" | "v1.3"
 
 export type OsAppId =
     | "radio" | "daos" | "wallet" | "multisig" | "feed" | "live" | "store" | "arcade" | "validators" | "settings"
-    | "tokens" | "nft" | "market" | "quests" | "explorer" | "profile" | "news" | "devreport" | "terminal" | "learn" | "meet" | "notes"
+    | "tokens" | "nft" | "market" | "quests" | "explorer" | "profile" | "news" | "devreport" | "ecosystem" | "terminal" | "learn" | "meet" | "notes"
 
 export interface OsApp {
     id: OsAppId
@@ -72,6 +72,8 @@ export const REGISTERED_OS_APPS: readonly OsApp[] = [
     { id: "devreport", name: "Dev Report", slug: "dev-report", summary: "Gno development activity: contributors, teams, reports", tier: "v1.2", tint: ["#6D8BFF", "#2B4FD8"], dock: false,
       routes: ["gnolove", "gnolove/repositories", "gnolove/report", "gnolove/notable-prs", "gnolove/analytics", "gnolove/contributor/:login", "gnolove/teams",
           "gnolove/teams/:teamName", "gnolove/reports", "gnolove/milestone"] },
+    { id: "ecosystem", name: "Ecosystem", slug: "ecosystem", summary: "Interactive architecture map of gnolang/gno and Memba", tier: "v1.2", tint: ["#4C6EF5", "#1E9B78"], dock: false,
+      routes: [] },
     { id: "terminal", name: "Terminal", slug: "terminal", summary: "Explore the chain and edit Gno drafts", tier: "v1.3", tint: ["#2B3040", "#0F1117"], dock: false,
       routes: [] },
     { id: "learn", name: "Learn", slug: "learn", summary: "PeerDev lessons for building on Gno", tier: "v1.3", tint: ["#446A9F", "#263F69"], dock: false,

@@ -49,6 +49,7 @@ export function isArcadePlayWindow(w: Pick<WindowSpec, "key" | "target">): boole
 function startsMaximised(spec: WindowSpec): boolean {
     const t = spec.target
     if (t?.kind !== "app") return false
+    if (t.app === "ecosystem") return true
     if (t.app === "arcade") return t.section === null || t.section === "runs" || t.section === "daily-board" || !!t.section?.startsWith("g/")
     return t.app === "store" && (t.section === null || t.section === "ecosystem" || t.section === "extensions" ||
         !!t.section?.startsWith("apps/") || !!t.section?.startsWith("project/"))
@@ -96,7 +97,7 @@ export function appSpec(app: OsAppId, section: string | null = null, query?: str
     const daoPage = app === "daos" && section?.startsWith("dao/") ? daoPageTitle(section.slice(4)) : null
     // The storefront windows are designed at 1120 px; a game page shows in the lobby's own window.
     const storefront = (app === "arcade" && (section === null || section === "runs" || section === "daily-board" || section.startsWith("g/"))) || (app === "store" && !section?.startsWith("apps/") && !section?.startsWith("project/"))
-    const [width, height] = app === "radio" ? [420, 560] : app === "daos" && !daoPage ? [480, 400] : app === "wallet" && section === null ? [420, 420] : app === "multisig" && section === null ? [520, 460] : app === "live" && section === null ? [620, 560] : app === "meet" ? [1040, 720] : app === "arcade" && section === "barricade" ? [1600, 1000] : storefront ? [1120, 760] : [960, 660]
+    const [width, height] = app === "radio" ? [420, 560] : app === "daos" && !daoPage ? [480, 400] : app === "wallet" && section === null ? [420, 420] : app === "multisig" && section === null ? [520, 460] : app === "live" && section === null ? [620, 560] : app === "meet" ? [1040, 720] : app === "ecosystem" ? [1160, 760] : app === "arcade" && section === "barricade" ? [1600, 1000] : storefront ? [1120, 760] : [960, 660]
     const storeDetail = app === "store" && !!section && (section.startsWith("apps/") || section.startsWith("project/"))
     return { key: connect4 ? "game:connect4" : game ? `game:${section}` : storeDetail ? `store:${section}` : daoPage ? `daos:${section}` : `app:${app}`, title: game ? `${connect4 ? "Connect 4" : section === "game" ? "Block Party" : section === "barricade" ? "BARRICADE" : "Space Invaders"} · Arcade` : storeDetail ? "App details · App Store" : daoPage ?? getApp(app).name, app, width: storeDetail ? 1040 : width, height: storeDetail ? 760 : height, target: { kind: "app", app, section, ...(query === undefined ? {} : { query }) } }
 }
