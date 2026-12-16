@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { assertNotesChainContext, assertSafeFlags, assertSecureApiUrls, shouldEnforceFlagGate } from './src/lib/safeFlags'
 import { assertOsFlagAllowed } from './src/os/osBuildGate'
 import { localNetworkEnabled, withLocalRpcInCsp } from './src/lib/localNetwork'
+import { htmlWithKeycloakOrigin, keycloakOriginFromEnv } from './scripts/keycloakCsp.mjs'
 import { osIdentityAllowed, osSiteHtml, osManifest, OS_BRAND_FILES, OS_BRAND_PATH, OS_ORIGIN, osDevIconsEnabled, osIconHtml, osDevBrandFile } from './src/os/osSiteIdentity'
 import { buildSitemapXml, SITE_ORIGIN, SITEMAP_NETWORK } from './src/lib/sitemap'
 import { readdirSync } from 'node:fs'
@@ -218,6 +219,27 @@ function localNetworkCspPlugin(mode: string): PluginOption {
   }
 }
 
+// index.html's CSP lists the Keycloak origin of this build's VITE_KEYCLOAK_URL
+// (a staging realm, for example), or none when accounts are off (any of the
+// three VITE_KEYCLOAK_* unset). The deployed
+// netlify.toml CSP gets the same origin from netlify/plugins/keycloak-csp.
+function keycloakCspPlugin(mode: string): PluginOption {
+  let origin: string | null = null
+  return {
+    name: 'memba-keycloak-csp',
+    config(_config, { command }) {
+      const env = { ...loadEnv(mode, '..', 'VITE_'), ...process.env }
+      origin = keycloakOriginFromEnv(env, { requireHttps: command === 'build' })
+      // The Netlify build plugin reads only process.env (the Netlify UI), not
+      // .env files: both CSPs must name the same origin.
+      if (process.env.NETLIFY === 'true' && keycloakOriginFromEnv(process.env, { requireHttps: true }) !== origin) {
+        throw new Error('VITE_KEYCLOAK_* must be set in the Netlify UI, not in .env files: the netlify.toml CSP would not list the Keycloak origin')
+      }
+    },
+    transformIndexHtml(html, ctx) { return ctx.filename.includes('/labs/') ? html : htmlWithKeycloakOrigin(html, origin) },
+  }
+}
+
 export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode); return {
   envDir: '..', // Load .env from repo root (where all VITE_* vars live)
   // EVM builds only: api-kit's Node-only `import("node-fetch")` resolves to the browser's fetch,
@@ -282,6 +304,7 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
     professionalBrandPlugin(),
     osIdentityPlugin(mode),
     localNetworkCspPlugin(mode),
+    keycloakCspPlugin(mode),
     // PWA: installable manifest + Workbox service worker. SW is OFF in dev
     // (devOptions.enabled:false) so it never affects dev / Playwright / tests.
     // Colors track the real app canvas (--color-k-bg dark = #000000), not a
@@ -309,7 +332,9 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
       },
       workbox: {
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/, /^\/maps(?:\/|$)/],
+        // keycloak-js frames /silent-check-sso.html for the silent sign-in check: it needs the real file, not the app shell,
+        // and it is never precached (globIgnores), so its framing headers always come fresh from the edge function.
+        navigateFallbackDenylist: [/^\/labs\/gnotif(?:\/|$)/, /^\/maps(?:\/|$)/, /^\/silent-check-sso(?:\.html)?$/],
         globPatterns: ['**/*.{js,css,html,woff2}'],
         // The BARRICADE 3D renderer chunk is precache-EXCLUDED: globPatterns above
         // precaches **/*.js ≤4MB, so without this every user — including 2D-mode
@@ -319,7 +344,7 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
         // the 3D renderer lands and lazily imports three.
         // Review-only brand specimens should not enter the production offline precache.
         // sw-retire.js is the retired classic host's service-worker kill switch, never part of this app.
-        globIgnores: ['**/vendor-three-*.js', '**/FpsPreview-*.js', '**/FpsScene-*.js', '**/FpsPreview-*.css', '**/vendor-evm-*.js', '**/vendor-safe-*.js', '**/privateNotes-*.js', '**/privateNotes-*.css', '**/brand/folded-m/**', `${SITEMAP_NETWORK}/blog/**`, 'os/news/**', 'sw-retire.js', 'labs/gnotif/**'],
+        globIgnores: ['**/vendor-three-*.js', '**/FpsPreview-*.js', '**/FpsScene-*.js', '**/FpsPreview-*.css', '**/vendor-evm-*.js', '**/vendor-safe-*.js', '**/privateNotes-*.js', '**/privateNotes-*.css', '**/brand/folded-m/**', `${SITEMAP_NETWORK}/blog/**`, 'os/news/**', 'sw-retire.js', 'labs/gnotif/**', 'silent-check-sso.html'],
         // recharts/jspdf chunks are large; allow them into the precache.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [

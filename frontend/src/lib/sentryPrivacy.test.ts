@@ -230,4 +230,16 @@ describe('Sentry standalone span privacy boundary', () => {
         expect(JSON.stringify(oversized)).not.toContain(room)
         expect(oversized.data).toEqual({})
     })
+    it('drops the sign-in return (code, state, session_state) from URLs', () => {
+        const url = 'https://memba.club/os/settings#state=s-1&session_state=ss-2&iss=https%3A%2F%2Fauth.kodera.io&code=c-3'
+        const result = redactSentryEvent({ request: { url } })
+        expect(result.request?.url).toBe('https://memba.club/os/settings#state=[REDACTED]&session_state=[REDACTED]&iss=https%3A%2F%2Fauth.kodera.io&code=[REDACTED]')
+        expect(redactSentryEvent({ request: { url: 'https://memba.club/x?code=gh-1&tab=2' } }).request?.url).toBe('https://memba.club/x?code=[REDACTED]&tab=2')
+        const nested = 'https://memba.club/x?next=%2Fos%2Fsettings%23state%3Ds-1%26session_state%3Dss-2%26code%3Dc-3%26tab%3D2'
+        expect(redactSentryEvent({ request: { url: nested } }).request?.url)
+            .toBe('https://memba.club/x?next=%2Fos%2Fsettings%23state%3D[REDACTED]%26session_state%3D[REDACTED]%26code%3D[REDACTED]%26tab%3D2')
+        expect(redactSentryEvent({ request: { url: 'https://memba.club/x?r=%3Fcode%3Dgh-1' } }).request?.url).toBe('https://memba.club/x?r=%3Fcode%3D[REDACTED]')
+        expect(redactSentryEvent({ request: { url: 'https://memba.club/x?next=%252Falerts%2523state%253Ds%2526code%253Dc%2526tab%253D2' } }).request?.url)
+            .toBe('https://memba.club/x?next=%252Falerts%2523state%253D[REDACTED]%2526code%253D[REDACTED]%2526tab%253D2')
+    })
 })
