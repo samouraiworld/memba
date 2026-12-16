@@ -92,6 +92,8 @@ type Server struct {
 	page pageAssets
 	// netKey keys the client network hashes (clientNet).
 	netKey []byte
+	// loopbackOnly: a dev IdP (loopback issuer) answers loopback clients only.
+	loopbackOnly bool
 }
 
 // chainIDRE is what a chain id may be to go into the signed payload.
@@ -124,7 +126,7 @@ func New(cfg Config, deps Deps) (*Server, error) {
 	// the client network hashes.
 	m := hmac.New(sha256.New, cfg.SubjectSecret)
 	_, _ = m.Write([]byte("memba-idp client network v1"))
-	return &Server{cfg: cfg, deps: deps, now: now, page: newPageAssets(), netKey: m.Sum(nil)}, nil
+	return &Server{cfg: cfg, deps: deps, now: now, page: newPageAssets(), netKey: m.Sum(nil), loopbackOnly: loopbackIssuer(cfg.Issuer)}, nil
 }
 
 // Handler serves the IdP on the issuer host and passes every other request
@@ -134,6 +136,12 @@ func (s *Server) Handler(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.isIssuerHost(r.Host) {
 			next.ServeHTTP(w, r)
+			return
+		}
+		// The server listens on every interface: a remote client may send
+		// Host: localhost. A dev IdP never answers it.
+		if s.loopbackOnly && !loopbackRemote(r.RemoteAddr) {
+			http.NotFound(w, r)
 			return
 		}
 		securityHeaders(w.Header())
@@ -180,6 +188,16 @@ func normalizeHost(host, issuer string) string {
 		return strings.TrimSuffix(h, ".") + ":" + port
 	}
 	return strings.TrimSuffix(host, ".")
+}
+
+// loopbackRemote reports whether a connection's RemoteAddr is a loopback IP.
+func loopbackRemote(remoteAddr string) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	if err != nil {
+		host = remoteAddr
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // securityHeaders go on every response of the issuer host, the signing page

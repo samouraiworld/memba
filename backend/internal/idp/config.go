@@ -94,6 +94,24 @@ func loopbackIssuer(issuer string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// LoopbackIssuerListenWarning is a startup warning when cfg is a dev IdP
+// (loopback issuer) served on a listen address that is not loopback: the
+// dev rules (http, no Keycloak realm) then face the network. The IdP answers
+// loopback clients only, but the configuration is likely a mistake.
+func LoopbackIssuerListenWarning(cfg Config, listenAddr string) string {
+	if !cfg.Enabled() || !loopbackIssuer(cfg.Issuer) {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(listenAddr)
+	if err != nil {
+		host = listenAddr
+	}
+	if ip := net.ParseIP(host); host == "localhost" || (ip != nil && ip.IsLoopback()) {
+		return ""
+	}
+	return fmt.Sprintf("%s %s is loopback (dev rules: http allowed, no Keycloak realm required) but the server listens on %q; the IdP answers loopback clients only. Use a public https issuer outside local development", IssuerEnv, cfg.Issuer, listenAddr)
+}
+
 // ProductionConfigErrors lists why an enabled IdP may not run in production:
 // a non-https issuer, a key that is not P-256, an empty kid, no client, a
 // non-https redirect URI, a subject secret under 32 bytes, no Keycloak issuer

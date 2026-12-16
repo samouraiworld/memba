@@ -325,6 +325,47 @@ func TestHostRouting(t *testing.T) {
 	}
 }
 
+// A dev IdP (loopback issuer) answers loopback clients only: the server
+// listens on every interface, and a remote client may send Host: localhost.
+func TestLoopbackIssuerAnswersLoopbackClientsOnly(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Issuer, cfg.issuerHost = "http://localhost:8090", "localhost:8090"
+	h := newHarness(t, cfg, nil)
+	at := func(remote string) *httptest.ResponseRecorder {
+		return h.req(http.MethodGet, "/.well-known/openid-configuration", "", "", func(r *http.Request) {
+			r.Host, r.RemoteAddr = "localhost:8090", remote
+		})
+	}
+	for _, remote := range []string{"203.0.113.5:4000", "[2001:db8::1]:4000", "10.0.0.2:4000"} {
+		if r := at(remote); r.Code != http.StatusNotFound || h.fallback != 0 {
+			t.Fatalf("remote client %s: %d", remote, r.Code)
+		}
+	}
+	for _, remote := range []string{"127.0.0.1:4000", "127.3.2.1:4000", "[::1]:4000"} {
+		if r := at(remote); r.Code != http.StatusOK {
+			t.Fatalf("loopback client %s: %d", remote, r.Code)
+		}
+	}
+	// A public issuer answers every client.
+	pub := newHarness(t, testConfig(t), nil)
+	if r := pub.req(http.MethodGet, "/.well-known/openid-configuration", "", "", func(r *http.Request) { r.RemoteAddr = "203.0.113.5:4000" }); r.Code != http.StatusOK {
+		t.Fatalf("public issuer, remote client: %d", r.Code)
+	}
+}
+
+func TestLoopbackIssuerListenWarning(t *testing.T) {
+	dev := Config{Issuer: "http://localhost:8090"}
+	for addr, warn := range map[string]bool{":8080": true, "0.0.0.0:8080": true, "[::]:8080": true, "10.0.0.2:8080": true,
+		"127.0.0.1:8080": false, "localhost:8080": false, "[::1]:8080": false} {
+		if got := LoopbackIssuerListenWarning(dev, addr) != ""; got != warn {
+			t.Fatalf("listen %q: warning %v, want %v", addr, got, warn)
+		}
+	}
+	if LoopbackIssuerListenWarning(Config{Issuer: testIssuer}, ":8080") != "" || LoopbackIssuerListenWarning(Config{}, ":8080") != "" {
+		t.Fatal("a warning for a public or disabled issuer")
+	}
+}
+
 func TestDiscovery(t *testing.T) {
 	h := newHarness(t, testConfig(t), nil)
 	var d map[string]any

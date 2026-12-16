@@ -405,6 +405,10 @@ func main() {
 		}
 		go pruneIDP(ctx, idpServer)
 		slog.Info("Adena OIDC IdP enabled", "issuer", idpConfig.Issuer)
+		// Same address as the http.Server below.
+		if warning := idp.LoopbackIssuerListenWarning(idpConfig, ":"+port); warning != "" {
+			slog.Warn("IdP: " + warning)
+		}
 		// One signature, two sessions (ADR-003): GetWalletSessionToken opens
 		// the memba session a signature asked for, once the Keycloak realm's
 		// ID token for that login comes back. The realm is discovered on the
