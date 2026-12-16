@@ -66,27 +66,32 @@ func TestProductionConfigErrors(t *testing.T) {
 		over map[string]string
 		want string
 	}{
-		"non-https issuer":           {map[string]string{IssuerEnv: "http://wallet-idp.example"}, "must be https"},
-		"issuer with a path":         {map[string]string{IssuerEnv: testIssuer + "/idp"}, IssuerEnv},
-		"issuer with a slash":        {map[string]string{IssuerEnv: testIssuer + "/"}, IssuerEnv},
-		"key not P-256":              {map[string]string{SigningKeyEnv: pemBase64(t, p384)}, "P-256"},
-		"key not base64":             {map[string]string{SigningKeyEnv: "-----BEGIN PRIVATE KEY-----"}, SigningKeyEnv},
-		"no key":                     {map[string]string{SigningKeyEnv: ""}, SigningKeyEnv},
-		"empty kid":                  {map[string]string{KIDEnv: ""}, KIDEnv},
-		"kid with a space":           {map[string]string{KIDEnv: "a b"}, KIDEnv},
-		"no client":                  {map[string]string{ClientsEnv: "[]"}, "at least one client"},
-		"clients not JSON":           {map[string]string{ClientsEnv: ""}, ClientsEnv},
-		"non-https redirect URI":     {map[string]string{ClientsEnv: clientsJSON(t, "http://auth.example/cb")}, "redirect URI"},
-		"redirect URI with fragment": {map[string]string{ClientsEnv: clientsJSON(t, testRedirect+"#x")}, "redirect URI"},
-		"secret hash not hex":        {map[string]string{ClientsEnv: `[{"client_id":"a","secret_sha256":"xyz","redirect_uris":["` + testRedirect + `"]}]`}, "secret_sha256"},
-		"unknown client field":       {map[string]string{ClientsEnv: `[{"client_id":"a","secret":"x","redirect_uris":["` + testRedirect + `"]}]`}, ClientsEnv},
-		"subject secret of 31 bytes": {map[string]string{SubjectSecretEnv: base64.StdEncoding.EncodeToString(make([]byte, 31))}, SubjectSecretEnv},
-		"no subject secret":          {map[string]string{SubjectSecretEnv: ""}, SubjectSecretEnv},
-		"no Keycloak issuer":         {map[string]string{KeycloakIssuerEnv: ""}, KeycloakIssuerEnv},
-		"http Keycloak issuer":       {map[string]string{KeycloakIssuerEnv: "http://auth.example/realms/x"}, KeycloakIssuerEnv},
-		"no Keycloak client id":      {map[string]string{KeycloakClientIDEnv: ""}, KeycloakClientIDEnv},
-		"issuer host is a CORS host": {map[string]string{IssuerEnv: "https://memba.club"}, "API or CORS host"},
-		"issuer host is the Fly app": {map[string]string{IssuerEnv: "https://memba-backend.fly.dev"}, "API or CORS host"},
+		"non-https issuer":             {map[string]string{IssuerEnv: "http://wallet-idp.example"}, "must be https"},
+		"issuer with a path":           {map[string]string{IssuerEnv: testIssuer + "/idp"}, IssuerEnv},
+		"issuer with a slash":          {map[string]string{IssuerEnv: testIssuer + "/"}, IssuerEnv},
+		"key not P-256":                {map[string]string{SigningKeyEnv: pemBase64(t, p384)}, "P-256"},
+		"key not base64":               {map[string]string{SigningKeyEnv: "-----BEGIN PRIVATE KEY-----"}, SigningKeyEnv},
+		"no key":                       {map[string]string{SigningKeyEnv: ""}, SigningKeyEnv},
+		"empty kid":                    {map[string]string{KIDEnv: ""}, KIDEnv},
+		"kid with a space":             {map[string]string{KIDEnv: "a b"}, KIDEnv},
+		"no client":                    {map[string]string{ClientsEnv: "[]"}, "at least one client"},
+		"clients not JSON":             {map[string]string{ClientsEnv: ""}, ClientsEnv},
+		"non-https redirect URI":       {map[string]string{ClientsEnv: clientsJSON(t, "http://auth.example/cb")}, "redirect URI"},
+		"redirect URI with fragment":   {map[string]string{ClientsEnv: clientsJSON(t, testRedirect+"#x")}, "redirect URI"},
+		"secret hash not hex":          {map[string]string{ClientsEnv: `[{"client_id":"a","secret_sha256":"xyz","redirect_uris":["` + testRedirect + `"]}]`}, "secret_sha256"},
+		"unknown client field":         {map[string]string{ClientsEnv: `[{"client_id":"a","secret":"x","redirect_uris":["` + testRedirect + `"]}]`}, ClientsEnv},
+		"subject secret of 31 bytes":   {map[string]string{SubjectSecretEnv: base64.StdEncoding.EncodeToString(make([]byte, 31))}, SubjectSecretEnv},
+		"no subject secret":            {map[string]string{SubjectSecretEnv: ""}, SubjectSecretEnv},
+		"no Keycloak issuer":           {map[string]string{KeycloakIssuerEnv: ""}, KeycloakIssuerEnv},
+		"http Keycloak issuer":         {map[string]string{KeycloakIssuerEnv: "http://auth.example/realms/x"}, KeycloakIssuerEnv},
+		"no Keycloak client id":        {map[string]string{KeycloakClientIDEnv: ""}, KeycloakClientIDEnv},
+		"Keycloak issuer with a slash": {map[string]string{KeycloakIssuerEnv: "https://auth.example/realms/samourai-app/"}, KeycloakIssuerEnv},
+		"Keycloak issuer with a query": {map[string]string{KeycloakIssuerEnv: "https://auth.example/realms/samourai-app?x=1"}, KeycloakIssuerEnv},
+		"Keycloak issuer with user":    {map[string]string{KeycloakIssuerEnv: "https://u@auth.example/realms/samourai-app"}, KeycloakIssuerEnv},
+		"Keycloak issuer on IdP host":  {map[string]string{KeycloakIssuerEnv: testIssuer + "/realms/samourai-app"}, "IdP issuer host"},
+		"Keycloak client id malformed": {map[string]string{KeycloakClientIDEnv: "memba web"}, KeycloakClientIDEnv},
+		"issuer host is a CORS host":   {map[string]string{IssuerEnv: "https://memba.club"}, "API or CORS host"},
+		"issuer host is the Fly app":   {map[string]string{IssuerEnv: "https://memba-backend.fly.dev"}, "API or CORS host"},
 		"issuer host is a login domain": {map[string]string{
 			IssuerEnv: "https://login.memba.club", "MEMBA_LOGIN_DOMAINS": "memba.club,login.memba.club",
 		}, "API or CORS host"},
@@ -150,6 +155,21 @@ func TestConfigFromEnv(t *testing.T) {
 	if cfg, err := ConfigFromEnv(envOf(dev)); err != nil || cfg.issuerHost != "localhost:8090" {
 		t.Fatalf("dev config: %v", err)
 	}
+	// Off Fly too, the Keycloak issuer and client id come together, and an
+	// http local realm is accepted.
+	dev[KeycloakIssuerEnv] = "http://localhost:8080/realms/x"
+	if _, err := ConfigFromEnv(envOf(dev)); err == nil || !strings.Contains(err.Error(), "set together") {
+		t.Fatalf("a Keycloak issuer without client id: %v", err)
+	}
+	dev[KeycloakClientIDEnv] = "memba-web"
+	if cfg, err := ConfigFromEnv(envOf(dev)); err != nil || cfg.KeycloakClientID != "memba-web" {
+		t.Fatalf("dev config with a local realm: %v", err)
+	}
+	delete(dev, KeycloakIssuerEnv)
+	if _, err := ConfigFromEnv(envOf(dev)); err == nil || !strings.Contains(err.Error(), "set together") {
+		t.Fatalf("a Keycloak client id without issuer: %v", err)
+	}
+	delete(dev, KeycloakClientIDEnv)
 	dev[SubjectSecretEnv] = ""
 	if _, err := ConfigFromEnv(envOf(dev)); err == nil {
 		t.Fatal("a partial dev config was accepted")

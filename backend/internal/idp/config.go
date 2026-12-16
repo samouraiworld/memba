@@ -142,9 +142,24 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 	cfg.KeycloakIssuer = strings.TrimSpace(getenv(KeycloakIssuerEnv))
 	cfg.KeycloakClientID = strings.TrimSpace(getenv(KeycloakClientIDEnv))
 	if cfg.KeycloakIssuer != "" {
-		if u, err := url.Parse(cfg.KeycloakIssuer); err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || (production && u.Scheme != "https") {
-			bad("%s must be an https URL", KeycloakIssuerEnv)
+		// Compared byte for byte with the iss of every ID token and of the
+		// discovery document: a trailing slash, a query or a fragment would
+		// never match a realm issuer.
+		u, err := url.Parse(cfg.KeycloakIssuer)
+		if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || (production && u.Scheme != "https") ||
+			u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(cfg.KeycloakIssuer, "?#") ||
+			strings.HasSuffix(cfg.KeycloakIssuer, "/") {
+			bad("%s must be the realm's https issuer URL exactly (https://host/realms/<realm>, no trailing slash, query or fragment)", KeycloakIssuerEnv)
+		} else if cfg.issuerHost != "" && strings.EqualFold(u.Host, cfg.issuerHost) {
+			bad("%s host %s is the IdP issuer host: the IdP owns that host entirely", KeycloakIssuerEnv, u.Host)
 		}
+	}
+	if cfg.KeycloakClientID != "" && !clientIDRE.MatchString(cfg.KeycloakClientID) {
+		bad("%s must be 1 to 128 unreserved URL characters", KeycloakClientIDEnv)
+	}
+	// Wallet sessions need both; one without the other is a typo, not a choice.
+	if (cfg.KeycloakIssuer == "") != (cfg.KeycloakClientID == "") {
+		bad("%s and %s must be set together", KeycloakIssuerEnv, KeycloakClientIDEnv)
 	}
 	if production {
 		if cfg.KeycloakIssuer == "" {
