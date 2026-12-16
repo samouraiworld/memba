@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -45,6 +46,8 @@ type fakeKeycloak struct {
 
 	discoveryHits, jwksHits atomic.Int32
 	down                    atomic.Bool
+	// jwksDown fails the JWKS alone, discovery still answering.
+	jwksDown atomic.Bool
 }
 
 func newFakeKeycloak(t *testing.T) *fakeKeycloak {
@@ -67,7 +70,7 @@ func newFakeKeycloak(t *testing.T) *fakeKeycloak {
 	})
 	mux.HandleFunc(kcRealmPath+"/protocol/openid-connect/certs", func(w http.ResponseWriter, _ *http.Request) {
 		f.jwksHits.Add(1)
-		if f.down.Load() {
+		if f.down.Load() || f.jwksDown.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
@@ -540,8 +543,9 @@ func TestWalletSessionConcurrentMint(t *testing.T) {
 }
 
 // The realm's JWKS is fetched once and cached; a token naming a kid the cache
-// does not hold makes the verifier fetch it again (rotation), a kid the realm
-// does not publish is still refused.
+// does not hold makes the verifier fetch it again (rotation), at most once per
+// keycloakKeyRefetch: a kid seen meanwhile is refused without a fetch. A kid
+// the realm does not publish is refused after a fresh fetch too.
 func TestWalletSessionKeyRotation(t *testing.T) {
 	e := newWSEnv(t)
 	first := e.pending("pending", PendingSessionLifetime)
@@ -561,6 +565,12 @@ func TestWalletSessionKeyRotation(t *testing.T) {
 
 	e.kc.addKey("rsa-2", jose.RS256, true) // the realm rotates
 	rotated := e.pending("pending", PendingSessionLifetime)
+	_, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated)))
+	wantDenied(t, err)
+	if e.kc.jwksHits.Load() != 1 || e.status(rotated) != "pending" {
+		t.Fatalf("new kid within the refetch pause: jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(rotated))
+	}
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
 	if _, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated))); err != nil {
 		t.Fatalf("new kid after rotation: %v", err)
 	}
@@ -570,13 +580,93 @@ func TestWalletSessionKeyRotation(t *testing.T) {
 
 	e.kc.addKey("rsa-forged", jose.RS256, false)
 	forged := e.pending("pending", PendingSessionLifetime)
-	_, err := e.mint(e.kc.sign("rsa-forged", e.goodClaims(forged)))
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	_, err = e.mint(e.kc.sign("rsa-forged", e.goodClaims(forged)))
 	wantDenied(t, err)
 	if e.kc.jwksHits.Load() != 3 || e.status(forged) != "pending" {
 		t.Fatalf("unknown kid: jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(forged))
 	}
 	if e.kc.discoveryHits.Load() != 1 {
 		t.Fatal("discovery ran more than once")
+	}
+}
+
+// Unknown kids, however many and however concurrent, cost the realm one JWKS
+// fetch per keycloakKeyRefetch, process-wide.
+func TestWalletSessionUnknownKidFlood(t *testing.T) {
+	e := newWSEnv(t)
+	id := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); err != nil {
+		t.Fatal(err)
+	}
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	var tokens []string
+	for i := range 20 {
+		kid := fmt.Sprintf("forged-%d", i)
+		e.kc.addKey(kid, jose.RS256, false)
+		tokens = append(tokens, e.kc.sign(kid, e.goodClaims(id)))
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, len(tokens))
+	for i, tok := range tokens {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.ws.kc.Verify(context.Background(), tok)
+		}()
+	}
+	wg.Wait()
+	for _, tok := range tokens[:5] { // and one after the other
+		_, err := e.ws.kc.Verify(context.Background(), tok)
+		errs = append(errs, err)
+	}
+	for _, err := range errs {
+		if !errors.Is(err, auth.ErrWalletSessionRefused) {
+			t.Fatalf("unknown kid: %v", err)
+		}
+	}
+	if n := e.kc.jwksHits.Load(); n != 2 {
+		t.Fatalf("jwks fetched %d times, want 2 (first token, then one refetch)", n)
+	}
+}
+
+// A JWKS the realm cannot serve is Unavailable, not a refusal: the exchange
+// spends nothing and works once the keys are back. A failed fetch is not
+// retried before keycloakKeyRefetch either.
+func TestWalletSessionJWKSDown(t *testing.T) {
+	e := newWSEnv(t)
+	id := e.pending("pending", PendingSessionLifetime)
+	token := e.kc.sign("rsa-1", e.goodClaims(id))
+	e.kc.jwksDown.Store(true)
+	for range 2 {
+		if _, err := e.mint(token); connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("first fetch failing: want unavailable, got %v", err)
+		}
+	}
+	if e.kc.jwksHits.Load() != 1 || e.status(id) != "pending" {
+		t.Fatalf("jwks hits %d, row %s", e.kc.jwksHits.Load(), e.status(id))
+	}
+	e.kc.jwksDown.Store(false)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); err != nil {
+		t.Fatal(err)
+	}
+
+	// A rotated kid while the JWKS is down: unavailable, the row kept.
+	e.kc.addKey("rsa-2", jose.RS256, true)
+	rotated := e.pending("pending", PendingSessionLifetime)
+	e.kc.jwksDown.Store(true)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	if _, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated))); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("refetch failing: want unavailable, got %v", err)
+	}
+	if e.status(rotated) != "pending" {
+		t.Fatal("an unavailable realm spent the pending session")
+	}
+	e.kc.jwksDown.Store(false)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	if _, err := e.mint(e.kc.sign("rsa-2", e.goodClaims(rotated))); err != nil {
+		t.Fatalf("after the JWKS is back: %v", err)
 	}
 }
 

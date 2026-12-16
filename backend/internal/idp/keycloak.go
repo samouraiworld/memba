@@ -2,11 +2,17 @@ package idp
 
 import (
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/rsa"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -14,6 +20,7 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/samouraiworld/memba/backend/internal/auth"
+	"golang.org/x/sync/singleflight"
 )
 
 // Checks of a Keycloak ID token presented for a memba session.
@@ -38,6 +45,12 @@ const (
 	keycloakDiscoveryRetry = 10 * time.Second
 	// maxKeycloakIDToken bounds the token read, in bytes.
 	maxKeycloakIDToken = 16 << 10
+	// keycloakKeyRefetch is the shortest pause between two JWKS fetches: a
+	// kid the cache does not hold (a rotation, or a forged token) asks the
+	// realm at most once per pause, process-wide.
+	keycloakKeyRefetch = 30 * time.Second
+	// maxJWKSBody bounds the JWKS read, in bytes.
+	maxJWKSBody = 1 << 20
 )
 
 // keycloakAlgs are the only signature algorithms accepted: a realm signs ID
@@ -65,16 +78,18 @@ type KeycloakIdentity struct {
 // realm. Discovery is lazy: it runs on the first token, not at startup, so a
 // realm that is down never stops memba from starting (the exchange then
 // answers unavailable and retries discovery after keycloakDiscoveryRetry).
-// The realm's JWKS is cached by go-oidc's RemoteKeySet, which fetches it
-// again when a token names a kid it does not hold (key rotation).
+// The realm's JWKS is cached by realmKeys, which fetches it again when a
+// token names a kid it does not hold (key rotation), at most once per
+// keycloakKeyRefetch.
 type keycloakVerifier struct {
 	issuer, clientID string
 	client           *http.Client
 	now              func() time.Time
 	retryAfter       time.Duration
+	config           *oidc.Config
 
 	mu       sync.Mutex
-	verifier *oidc.IDTokenVerifier
+	keys     *realmKeys
 	failedAt time.Time
 }
 
@@ -82,44 +97,171 @@ func newKeycloakVerifier(issuer, clientID string, client *http.Client, now func(
 	if client == nil {
 		client = &http.Client{Timeout: keycloakHTTPTimeout}
 	}
-	return &keycloakVerifier{issuer: issuer, clientID: clientID, client: client, now: now, retryAfter: keycloakDiscoveryRetry}
+	algs := make([]string, len(keycloakAlgs))
+	for i, a := range keycloakAlgs {
+		algs[i] = string(a)
+	}
+	return &keycloakVerifier{
+		issuer: issuer, clientID: clientID, client: client, now: now, retryAfter: keycloakDiscoveryRetry,
+		config: &oidc.Config{
+			ClientID:             clientID,
+			SupportedSigningAlgs: algs,
+			// exp is checked below, with the same skew as iat.
+			SkipExpiryCheck: true,
+			Now:             now,
+		},
+	}
 }
 
-// idTokenVerifier returns the realm's verifier, running discovery first if no
+// realmKeySet returns the realm's key cache, running discovery first if no
 // earlier call has completed it. The discovery document must name exactly
 // the configured issuer (go-oidc checks it).
-func (k *keycloakVerifier) idTokenVerifier() (*oidc.IDTokenVerifier, error) {
+func (k *keycloakVerifier) realmKeySet() (*realmKeys, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	if k.verifier != nil {
-		return k.verifier, nil
+	if k.keys != nil {
+		return k.keys, nil
 	}
 	if !k.failedAt.IsZero() && time.Since(k.failedAt) < k.retryAfter {
 		return nil, fmt.Errorf("%w: discovery failed recently", auth.ErrWalletSessionUnavailable)
 	}
-	// The context carries the HTTP client for discovery and, without its
-	// deadline, for every later JWKS fetch (go-oidc ignores its cancellation).
-	base := oidc.ClientContext(context.Background(), k.client)
-	ctx, cancel := context.WithTimeout(base, keycloakHTTPTimeout)
+	ctx, cancel := context.WithTimeout(oidc.ClientContext(context.Background(), k.client), keycloakHTTPTimeout)
 	defer cancel()
 	provider, err := oidc.NewProvider(ctx, k.issuer)
+	var meta struct {
+		JWKSURI string `json:"jwks_uri"`
+	}
+	if err == nil {
+		if err = provider.Claims(&meta); err == nil && meta.JWKSURI == "" {
+			err = errors.New("no jwks_uri")
+		}
+	}
 	if err != nil {
 		k.failedAt = time.Now()
 		slog.Warn("wallet session: keycloak discovery failed", "issuer", k.issuer, "error", err)
 		return nil, fmt.Errorf("%w: discovery: %w", auth.ErrWalletSessionUnavailable, err)
 	}
-	algs := make([]string, len(keycloakAlgs))
-	for i, a := range keycloakAlgs {
-		algs[i] = string(a)
+	k.keys = &realmKeys{url: meta.JWKSURI, client: k.client, now: k.now, pause: keycloakKeyRefetch}
+	return k.keys, nil
+}
+
+// realmKeys caches the realm's signing keys by kid. A kid it does not hold
+// makes it fetch the JWKS again, unless a fetch started less than pause ago:
+// that kid is then refused (or, if that fetch failed, answered unavailable)
+// without asking the realm. Concurrent misses share one fetch.
+type realmKeys struct {
+	url    string
+	client *http.Client
+	now    func() time.Time
+	pause  time.Duration
+	group  singleflight.Group
+
+	mu        sync.Mutex
+	keys      map[string]jose.JSONWebKey
+	fetchedAt time.Time // start of the last fetch, zero before the first
+	fetchErr  error     // why the last fetch failed, nil if it did not
+}
+
+// key returns the realm key named kid. Errors: auth.ErrWalletSessionRefused
+// when the realm does not publish kid, auth.ErrWalletSessionUnavailable when
+// its JWKS could not be fetched.
+func (r *realmKeys) key(ctx context.Context, kid string) (jose.JSONWebKey, error) {
+	r.mu.Lock()
+	key, ok := r.keys[kid]
+	r.mu.Unlock()
+	if ok {
+		return key, nil
 	}
-	k.verifier = provider.VerifierContext(base, &oidc.Config{
-		ClientID:             k.clientID,
-		SupportedSigningAlgs: algs,
-		// exp is checked below, with the same skew as iat.
-		SkipExpiryCheck: true,
-		Now:             k.now,
-	})
-	return k.verifier, nil
+	ch := r.group.DoChan("jwks", func() (any, error) { return nil, r.refetch() })
+	select {
+	case <-ctx.Done():
+		return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, ctx.Err())
+	case res := <-ch:
+		if res.Err != nil {
+			return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, res.Err)
+		}
+	}
+	r.mu.Lock()
+	key, ok = r.keys[kid]
+	r.mu.Unlock()
+	if !ok {
+		return jose.JSONWebKey{}, refused("kid %q is not in the realm's JWKS", kid)
+	}
+	return key, nil
+}
+
+// refetch fetches the JWKS unless a fetch started less than pause ago; it
+// then reports that fetch's failure, if any.
+func (r *realmKeys) refetch() error {
+	r.mu.Lock()
+	if !r.fetchedAt.IsZero() && r.now().Sub(r.fetchedAt) < r.pause {
+		err := r.fetchErr
+		r.mu.Unlock()
+		return err
+	}
+	r.fetchedAt = r.now()
+	r.mu.Unlock()
+
+	keys, err := r.fetch()
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.fetchErr = err
+	if err != nil {
+		slog.Warn("wallet session: keycloak jwks fetch failed", "url", r.url, "error", err)
+		return err
+	}
+	r.keys = keys
+	return nil
+}
+
+// fetch reads the JWKS: the public RSA and EC signing keys with a kid and
+// an accepted alg (or none). Keys of other types or uses are skipped, as
+// go-oidc skips them.
+func (r *realmKeys) fetch() (map[string]jose.JSONWebKey, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), keycloakHTTPTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := r.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxJWKSBody+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(body) > maxJWKSBody {
+		return nil, errors.New("jwks too large")
+	}
+	var set struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(body, &set); err != nil {
+		return nil, fmt.Errorf("jwks: %w", err)
+	}
+	keys := make(map[string]jose.JSONWebKey, len(set.Keys))
+	for _, raw := range set.Keys {
+		var k jose.JSONWebKey
+		if json.Unmarshal(raw, &k) != nil || k.KeyID == "" || !k.IsPublic() || (k.Use != "" && k.Use != "sig") ||
+			(k.Algorithm != "" && !slices.Contains(keycloakAlgs, jose.SignatureAlgorithm(k.Algorithm))) {
+			continue
+		}
+		switch k.Key.(type) {
+		case *rsa.PublicKey, *ecdsa.PublicKey:
+		default:
+			continue
+		}
+		if _, dup := keys[k.KeyID]; !dup {
+			keys[k.KeyID] = k
+		}
+	}
+	return keys, nil
 }
 
 // keycloakClaims are the claims read beyond those go-oidc checks. A claim of
@@ -161,10 +303,21 @@ func (k *keycloakVerifier) Verify(ctx context.Context, raw string) (KeycloakIden
 	if len(jws.Signatures) != 1 || jws.Signatures[0].Header.KeyID == "" {
 		return KeycloakIdentity{}, refused("token has no kid")
 	}
-	verifier, err := k.idTokenVerifier()
+	header := jws.Signatures[0].Header
+	keys, err := k.realmKeySet()
 	if err != nil {
 		return KeycloakIdentity{}, err
 	}
+	// The key is resolved here, not by go-oidc: a JWKS that cannot be
+	// fetched is unavailable, a kid the realm does not publish is refused.
+	key, err := keys.key(ctx, header.KeyID)
+	if err != nil {
+		return KeycloakIdentity{}, err
+	}
+	if key.Algorithm != "" && key.Algorithm != header.Algorithm {
+		return KeycloakIdentity{}, refused("alg %s is not the alg of key %q", header.Algorithm, header.KeyID)
+	}
+	verifier := oidc.NewVerifier(k.issuer, &oidc.StaticKeySet{PublicKeys: []crypto.PublicKey{key.Key}}, k.config)
 	tok, err := verifier.Verify(ctx, raw)
 	if err != nil {
 		return KeycloakIdentity{}, refused("%v", err)

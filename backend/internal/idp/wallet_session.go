@@ -62,7 +62,8 @@ func NewWalletSessions(cfg Config, deps WalletSessionDeps) (*WalletSessions, err
 //
 // Errors: auth.ErrWalletSessionRefused (bad token, no such pending session,
 // already minted, aborted, expired, other wallet), auth.ErrWalletSessionUnavailable
-// (realm not reachable for discovery), anything else is a store failure.
+// (realm not reachable for discovery or its keys), anything else is a store
+// failure.
 func (w *WalletSessions) ClaimWalletSession(ctx context.Context, keycloakIDToken string, lifetime time.Duration) (address, chainID string, err error) {
 	if lifetime <= 0 {
 		return "", "", errors.New("idp: wallet session lifetime must be positive")
