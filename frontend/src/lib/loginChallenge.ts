@@ -25,7 +25,8 @@ export function loginDomain(): string {
 }
 
 // loginChallengeMemo names the site domain, so the wallet prompt shows where the
-// user signs in (a relay phishing page on another domain shows the mismatch), and
+// user signs in (a hint the user compares with the address bar; the server does
+// not check the page origin, so a relay page can copy the memo), and
 // binds the signature to one server challenge (anti-replay). Must match backend
 // LoginChallengeMemo: `Login to ${domain} | nonce: ${base64(nonce)}`.
 export function loginChallengeMemo(domain: string, nonceBase64: string): string {

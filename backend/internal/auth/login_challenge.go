@@ -29,7 +29,9 @@ const (
 
 // LoginChallengeMemo is the canonical memo of the login challenge. It names the
 // site domain the user signs in to, as the wallet prompt shows it, so a user on
-// another domain (a relay phishing page) can see the mismatch; and it carries the
+// another domain can compare it with the address bar. It is a hint for the user,
+// not an origin check: a relay page can copy this memo, and the server does not
+// see the page origin. It also carries the
 // base64 server nonce, which binds the signature to this one challenge.
 func LoginChallengeMemo(domain string, nonce []byte) string {
 	return "Login to " + domain + " | nonce: " + base64.StdEncoding.EncodeToString(nonce)
