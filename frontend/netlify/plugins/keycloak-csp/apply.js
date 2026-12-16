@@ -1,18 +1,19 @@
-import { keycloakOrigin, withKeycloakOrigin } from '../../../scripts/keycloakCsp.mjs'
+import { keycloakOriginFromEnv, withKeycloakOrigin } from '../../../scripts/keycloakCsp.mjs'
 
 const CSP = 'Content-Security-Policy'
 
 /**
- * The header rules with the Keycloak origin of `keycloakUrl` in the site-wide
- * CSP (the `/*` rule). Throws unless exactly one `/*` rule sets a CSP, or when
- * the URL is not https: the build then fails instead of deploying a CSP that
+ * The header rules with the Keycloak origin of the build's environment in the
+ * site-wide CSP (the `/*` rule); none unless all three VITE_KEYCLOAK_* are
+ * set. Throws unless exactly one `/*` rule sets a CSP, or when the URL is not
+ * a plain https origin: the build then fails instead of deploying a CSP that
  * blocks sign-in or lets in the wrong host.
  *
  * @param {Array<{ for: string, values?: Record<string, string> }>} headers
- * @param {string | undefined} keycloakUrl
+ * @param {Record<string, string | undefined>} env
  */
-export function applyKeycloakCsp(headers, keycloakUrl) {
-    const origin = keycloakOrigin(keycloakUrl, { requireHttps: true })
+export function applyKeycloakCsp(headers, env) {
+    const origin = keycloakOriginFromEnv(env, { requireHttps: true })
     let rewritten = 0
     const out = headers.map((rule) => {
         const csp = rule.values?.[CSP]

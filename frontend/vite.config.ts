@@ -10,7 +10,7 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { assertNotesChainContext, assertSafeFlags, assertSecureApiUrls, shouldEnforceFlagGate } from './src/lib/safeFlags'
 import { assertOsFlagAllowed } from './src/os/osBuildGate'
 import { localNetworkEnabled, withLocalRpcInCsp } from './src/lib/localNetwork'
-import { htmlWithKeycloakOrigin, keycloakOrigin } from './scripts/keycloakCsp.mjs'
+import { htmlWithKeycloakOrigin, keycloakOriginFromEnv } from './scripts/keycloakCsp.mjs'
 import { osIdentityAllowed, osSiteHtml, osManifest, OS_BRAND_FILES, OS_BRAND_PATH, OS_ORIGIN, osDevIconsEnabled, osIconHtml, osDevBrandFile } from './src/os/osSiteIdentity'
 import { buildSitemapXml, SITE_ORIGIN, SITEMAP_NETWORK } from './src/lib/sitemap'
 import { readdirSync } from 'node:fs'
@@ -220,7 +220,8 @@ function localNetworkCspPlugin(mode: string): PluginOption {
 }
 
 // index.html's CSP lists the Keycloak origin of this build's VITE_KEYCLOAK_URL
-// (a staging realm, for example), or none when accounts are off. The deployed
+// (a staging realm, for example), or none when accounts are off (any of the
+// three VITE_KEYCLOAK_* unset). The deployed
 // netlify.toml CSP gets the same origin from netlify/plugins/keycloak-csp.
 function keycloakCspPlugin(mode: string): PluginOption {
   let origin: string | null = null
@@ -228,7 +229,7 @@ function keycloakCspPlugin(mode: string): PluginOption {
     name: 'memba-keycloak-csp',
     config(_config, { command }) {
       const env = { ...loadEnv(mode, '..', 'VITE_'), ...process.env }
-      origin = keycloakOrigin(env.VITE_KEYCLOAK_URL, { requireHttps: command === 'build' })
+      origin = keycloakOriginFromEnv(env, { requireHttps: command === 'build' })
     },
     transformIndexHtml(html, ctx) { return ctx.filename.includes('/labs/') ? html : htmlWithKeycloakOrigin(html, origin) },
   }

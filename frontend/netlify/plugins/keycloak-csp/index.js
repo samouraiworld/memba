@@ -9,7 +9,7 @@ import { applyKeycloakCsp } from './apply.js'
 
 export const onPreBuild = ({ netlifyConfig, utils }) => {
     try {
-        const { headers, origin } = applyKeycloakCsp(netlifyConfig.headers, process.env.VITE_KEYCLOAK_URL)
+        const { headers, origin } = applyKeycloakCsp(netlifyConfig.headers, process.env)
         netlifyConfig.headers = headers
         console.log(`Keycloak origin in the CSP: ${origin ?? 'none (accounts off)'}`)
     } catch (error) {

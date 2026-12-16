@@ -34,7 +34,27 @@ export function keycloakOrigin(url, { requireHttps }) {
     if (parsed.protocol !== 'https:' && (requireHttps || parsed.protocol !== 'http:')) {
         throw new Error(`VITE_KEYCLOAK_URL must use https${requireHttps ? '' : ' (or http, locally)'}: ${JSON.stringify(value)}`)
     }
+    // The URL parser lets `*`, `;`, quotes and commas through in a host: any
+    // of them would widen the CSP or break out of index.html's meta.
+    if (parsed.username || parsed.password || !/^[a-z0-9.-]+(:\d{1,5})?$/.test(parsed.host)) {
+        throw new Error(`VITE_KEYCLOAK_URL must be a plain host name: ${JSON.stringify(value)}`)
+    }
     return parsed.origin
+}
+
+/**
+ * The Keycloak origin of a build's environment: null, like the app's own
+ * settings (src/lib/config.ts keycloakSettings), unless the URL, the realm and
+ * the client id are all set.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {{ requireHttps: boolean }} options
+ * @returns {string | null}
+ */
+export function keycloakOriginFromEnv(env, options) {
+    const set = (name) => !!env[name]?.trim()
+    if (!set('VITE_KEYCLOAK_URL') || !set('VITE_KEYCLOAK_REALM') || !set('VITE_KEYCLOAK_CLIENT_ID')) return null
+    return keycloakOrigin(env.VITE_KEYCLOAK_URL, options)
 }
 
 /**

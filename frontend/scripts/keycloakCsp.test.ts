@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { COMMITTED_KEYCLOAK_ORIGIN, htmlWithKeycloakOrigin, keycloakOrigin, withKeycloakOrigin } from './keycloakCsp.mjs'
+import { COMMITTED_KEYCLOAK_ORIGIN, htmlWithKeycloakOrigin, keycloakOrigin, keycloakOriginFromEnv, withKeycloakOrigin } from './keycloakCsp.mjs'
 import { applyKeycloakCsp } from '../netlify/plugins/keycloak-csp/apply.js'
 
 const netlifyToml = readFileSync('../netlify.toml', 'utf8')
 const indexHtml = readFileSync('index.html', 'utf8')
 const netlifyCsp = netlifyToml.match(/^\s*Content-Security-Policy = "(.*)"$/m)?.[1] ?? ''
 const STAGING = 'https://auth.staging.kodera.io'
+const env = (url: string | undefined) => ({ VITE_KEYCLOAK_URL: url, VITE_KEYCLOAK_REALM: 'samourai-app', VITE_KEYCLOAK_CLIENT_ID: 'memba-web' })
 
 const directive = (csp: string, name: string) =>
     csp.split(';').map((d) => d.trim().split(/\s+/)).find((d) => d[0] === name)?.slice(1) ?? []
@@ -24,6 +25,19 @@ describe('the Keycloak origin of a build', () => {
         expect(keycloakOrigin('http://localhost:8080', { requireHttps: false })).toBe('http://localhost:8080')
         expect(() => keycloakOrigin('auth.kodera.io', { requireHttps: false })).toThrow(/not a URL/)
         expect(() => keycloakOrigin("javascript:alert('x')", { requireHttps: false })).toThrow(/https/)
+    })
+
+    it('refuses a host that would widen the CSP or leave the meta attribute', () => {
+        for (const url of ['https://*', 'https://*.kodera.io', 'https://x;frame-ancestors', "https://x'y", 'https://a"b.com', 'https://a,b', 'https://user:pw@auth.kodera.io']) {
+            expect(() => keycloakOrigin(url, { requireHttps: true }), url).toThrow(/plain host/)
+        }
+        expect(keycloakOrigin('https://auth.staging.kodera.io:8443/auth', { requireHttps: true })).toBe('https://auth.staging.kodera.io:8443')
+    })
+
+    it('is none unless the realm and the client id are set too, like the app settings', () => {
+        expect(keycloakOriginFromEnv(env(STAGING), { requireHttps: true })).toBe(STAGING)
+        expect(keycloakOriginFromEnv({ ...env(STAGING), VITE_KEYCLOAK_REALM: ' ' }, { requireHttps: true })).toBeNull()
+        expect(keycloakOriginFromEnv({ VITE_KEYCLOAK_URL: STAGING }, { requireHttps: true })).toBeNull()
     })
 })
 
@@ -73,7 +87,7 @@ describe('the Netlify build plugin', () => {
     ]
 
     it('rewrites the site-wide CSP and leaves the other rules alone', () => {
-        const { headers, origin } = applyKeycloakCsp(rules(), STAGING)
+        const { headers, origin } = applyKeycloakCsp(rules(), env(STAGING))
         expect(origin).toBe(STAGING)
         expect(headers[0]).toEqual(rules()[0])
         expect(headers[1].values['X-Frame-Options']).toBe('DENY')
@@ -81,14 +95,14 @@ describe('the Netlify build plugin', () => {
     })
 
     it('removes the origin when the deploy has no VITE_KEYCLOAK_URL', () => {
-        const { headers, origin } = applyKeycloakCsp(rules(), undefined)
+        const { headers, origin } = applyKeycloakCsp(rules(), env(undefined))
         expect(origin).toBeNull()
         expect(headers[1].values['Content-Security-Policy']).not.toContain('auth.kodera.io')
     })
 
     it('fails the build on an http URL or without exactly one site-wide CSP', () => {
-        expect(() => applyKeycloakCsp(rules(), 'http://auth.kodera.io')).toThrow(/https/)
-        expect(() => applyKeycloakCsp(rules().slice(0, 1), STAGING)).toThrow(/found 0/)
-        expect(() => applyKeycloakCsp([...rules(), rules()[1]], STAGING)).toThrow(/found 2/)
+        expect(() => applyKeycloakCsp(rules(), env('http://auth.kodera.io'))).toThrow(/https/)
+        expect(() => applyKeycloakCsp(rules().slice(0, 1), env(STAGING))).toThrow(/found 0/)
+        expect(() => applyKeycloakCsp([...rules(), rules()[1]], env(STAGING))).toThrow(/found 2/)
     })
 })

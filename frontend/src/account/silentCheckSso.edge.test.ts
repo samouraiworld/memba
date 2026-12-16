@@ -9,7 +9,7 @@ const page = (status = 200) => new Response('<!doctype html><script src="/silent
 
 describe('the silent sign-in check page headers', () => {
     it('runs on the page keycloak-js frames, and only there', () => {
-        expect(config.path).toBe(SILENT_CHECK_SSO_PATH)
+        expect(config.path).toEqual([SILENT_CHECK_SSO_PATH, SILENT_CHECK_SSO_PATH.replace(/\.html$/, '')])
     })
 
     it('lets Memba itself, and only Memba, frame the page', async () => {
@@ -18,6 +18,15 @@ describe('the silent sign-in check page headers', () => {
         expect(result.headers.get('content-security-policy')).toBe(SILENT_CHECK_SSO_CSP)
         expect(SILENT_CHECK_SSO_CSP).toMatch(/(^|;)\s*frame-ancestors 'self'(;|$)/)
         expect(SILENT_CHECK_SSO_CSP).toMatch(/(^|;)\s*default-src 'none'(;|$)/)
+    })
+
+    it('sets its own baseline headers when the site-wide ones are missing', async () => {
+        const bare = new Response('<!doctype html>', { headers: { 'content-type': 'text/html' } })
+        const result = await handler(new Request(`https://memba.club${SILENT_CHECK_SSO_PATH}`), { next: async () => bare })
+        expect(result.headers.get('x-content-type-options')).toBe('nosniff')
+        expect(result.headers.get('referrer-policy')).toBe('no-referrer')
+        expect(result.headers.get('strict-transport-security')).toMatch(/max-age=63072000/)
+        expect(result.headers.get('permissions-policy')).toMatch(/camera=\(\)/)
     })
 
     it('keeps the body, the status and the other headers', async () => {

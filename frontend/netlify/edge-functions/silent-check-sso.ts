@@ -16,7 +16,14 @@ export default async function handler(_request: Request, context: EdgeContext): 
     const headers = new Headers(response.headers)
     headers.set('X-Frame-Options', 'SAMEORIGIN')
     headers.set('Content-Security-Policy', SILENT_CHECK_SSO_CSP)
+    // The page's own baseline, whether or not the netlify.toml headers reach
+    // this response: the URL may carry a sign-in return.
+    headers.set('X-Content-Type-Options', 'nosniff')
+    headers.set('Referrer-Policy', 'no-referrer')
+    if (!headers.has('Strict-Transport-Security')) headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload')
+    if (!headers.has('Permissions-Policy')) headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
-export const config = { path: '/silent-check-sso.html' }
+// Both forms, in case Netlify's pretty URLs ever serve the page without .html.
+export const config = { path: ['/silent-check-sso.html', '/silent-check-sso'] }
