@@ -45,6 +45,29 @@ func WalletAddress(pub *secp256k1.PubKey, prefix string) (string, error) {
 	return addr, nil
 }
 
+// parseGnoAddress decodes a bech32 address of prefix "g" to its 20 bytes.
+func parseGnoAddress(s string) ([]byte, error) {
+	prefix, raw, err := bech32.DecodeAndConvert(s)
+	if err != nil {
+		return nil, fmt.Errorf("invalid address: %w", err)
+	}
+	if prefix != UniversalBech32Prefix || len(raw) != 20 {
+		return nil, errors.New("not a g1 address")
+	}
+	return raw, nil
+}
+
+func encodeGnoAddress(raw []byte) (string, error) {
+	return bech32.ConvertAndEncode(UniversalBech32Prefix, raw)
+}
+
+// IsCanonicalGnoAddress reports whether s is a g1 bech32 address written as gno
+// writes one (lowercase, 20 bytes).
+func IsCanonicalGnoAddress(s string) bool {
+	c, err := canonicalGnoAddress(s)
+	return err == nil && c == s
+}
+
 // CheckChain reports whether a Gno wallet proof for chainID may be accepted:
 // never an EVM chain, and one of AcceptedChainIDs when the set is not empty
 // (an empty set accepts any chain, see F-29b). MakeToken and ValidateToken
@@ -101,6 +124,25 @@ type LoginMemoDocument struct {
 func (d LoginMemoDocument) verify(pub *secp256k1.PubKey, signer, chainID string, sig []byte) error {
 	_, err := verifyLoginMemo(pub, d.Domains, chainID, signer, d.Nonce, sig)
 	return err
+}
+
+// SignDataDocument is a gno sign-data document (SignDataPayload) whose origin,
+// purpose and data the server fixed. Signed is the document as the wallet
+// returned it: it must be a rendering of exactly that document.
+type SignDataDocument struct {
+	Origin  string
+	Purpose string
+	Data    string
+	Signed  []byte
+}
+
+func (d SignDataDocument) verify(pub *secp256k1.PubKey, signer, chainID string, sig []byte) error {
+	want := SignedData{ChainID: chainID, Origin: d.Origin, Purpose: d.Purpose, Signer: signer, Data: d.Data}
+	got, err := VerifySignData(d.Signed, pub, sig)
+	if err != nil || got != want {
+		return ErrInvalidWalletSignature
+	}
+	return nil
 }
 
 // WalletProof is a signature by a Gno wallet key over a document the server
