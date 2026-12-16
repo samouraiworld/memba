@@ -48,6 +48,9 @@ type fakeKeycloak struct {
 	down                    atomic.Bool
 	// jwksDown fails the JWKS alone, discovery still answering.
 	jwksDown atomic.Bool
+	// discoveryGate, if set before the first request, holds discovery
+	// until it is closed.
+	discoveryGate chan struct{}
 }
 
 func newFakeKeycloak(t *testing.T) *fakeKeycloak {
@@ -56,6 +59,9 @@ func newFakeKeycloak(t *testing.T) *fakeKeycloak {
 	mux := http.NewServeMux()
 	mux.HandleFunc(kcRealmPath+"/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		f.discoveryHits.Add(1)
+		if f.discoveryGate != nil {
+			<-f.discoveryGate
+		}
 		if f.down.Load() {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -606,6 +612,52 @@ func TestWalletSessionChainCheckedBeforeClaim(t *testing.T) {
 	}
 	if e.status(id) != "pending" {
 		t.Fatalf("a refused chain spent the pending session: %s", e.status(id))
+	}
+}
+
+// A slow discovery holds no request past its own context: callers wait on
+// one shared discovery and give up (unavailable) when their context ends.
+func TestWalletSessionSlowDiscoveryHonoursContext(t *testing.T) {
+	e := newWSEnv(t)
+	e.kc.discoveryGate = make(chan struct{})
+	release := time.AfterFunc(3*time.Second, func() { close(e.kc.discoveryGate) })
+	defer release.Stop()
+	id := e.pending("pending", PendingSessionLifetime)
+	token := e.kc.sign("rsa-1", e.goodClaims(id))
+	var wg sync.WaitGroup
+	errs := make([]error, 4)
+	elapsed := make([]time.Duration, 4)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			begin := time.Now()
+			_, errs[i] = e.ws.kc.Verify(ctx, token)
+			elapsed[i] = time.Since(begin)
+		}()
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if !errors.Is(err, auth.ErrWalletSessionUnavailable) || elapsed[i] > time.Second {
+			t.Fatalf("caller %d: %v after %s", i, err, elapsed[i])
+		}
+	}
+	if release.Stop() {
+		close(e.kc.discoveryGate)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := e.ws.kc.Verify(context.Background(), token); err == nil {
+			break
+		} else if time.Now().After(deadline) {
+			t.Fatalf("after discovery completes: %v", err)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if n := e.kc.discoveryHits.Load(); n != 1 {
+		t.Fatalf("discovery ran %d times, want 1", n)
 	}
 }
 

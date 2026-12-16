@@ -87,6 +87,7 @@ type keycloakVerifier struct {
 	now              func() time.Time
 	retryAfter       time.Duration
 	config           *oidc.Config
+	discovery        singleflight.Group
 
 	mu       sync.Mutex
 	keys     *realmKeys
@@ -114,15 +115,38 @@ func newKeycloakVerifier(issuer, clientID string, client *http.Client, now func(
 }
 
 // realmKeySet returns the realm's key cache, running discovery first if no
-// earlier call has completed it. The discovery document must name exactly
-// the configured issuer (go-oidc checks it).
-func (k *keycloakVerifier) realmKeySet() (*realmKeys, error) {
+// earlier call has completed it. Concurrent callers share one discovery and
+// each waits for it no longer than its own ctx.
+func (k *keycloakVerifier) realmKeySet(ctx context.Context) (*realmKeys, error) {
 	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.keys != nil {
-		return k.keys, nil
+	keys := k.keys
+	k.mu.Unlock()
+	if keys != nil {
+		return keys, nil
 	}
-	if !k.failedAt.IsZero() && time.Since(k.failedAt) < k.retryAfter {
+	ch := k.discovery.DoChan("discovery", func() (any, error) { return k.discover() })
+	select {
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: discovery: %w", auth.ErrWalletSessionUnavailable, ctx.Err())
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(*realmKeys), nil
+	}
+}
+
+// discover runs discovery, unless it completed already or failed less than
+// retryAfter ago. The discovery document must name exactly the configured
+// issuer (go-oidc checks it).
+func (k *keycloakVerifier) discover() (*realmKeys, error) {
+	k.mu.Lock()
+	keys, failedAt := k.keys, k.failedAt
+	k.mu.Unlock()
+	if keys != nil {
+		return keys, nil
+	}
+	if !failedAt.IsZero() && time.Since(failedAt) < k.retryAfter {
 		return nil, fmt.Errorf("%w: discovery failed recently", auth.ErrWalletSessionUnavailable)
 	}
 	ctx, cancel := context.WithTimeout(oidc.ClientContext(context.Background(), k.client), keycloakHTTPTimeout)
@@ -136,6 +160,8 @@ func (k *keycloakVerifier) realmKeySet() (*realmKeys, error) {
 			err = errors.New("no jwks_uri")
 		}
 	}
+	k.mu.Lock()
+	defer k.mu.Unlock()
 	if err != nil {
 		k.failedAt = time.Now()
 		slog.Warn("wallet session: keycloak discovery failed", "issuer", k.issuer, "error", err)
@@ -304,7 +330,7 @@ func (k *keycloakVerifier) Verify(ctx context.Context, raw string) (KeycloakIden
 		return KeycloakIdentity{}, refused("token has no kid")
 	}
 	header := jws.Signatures[0].Header
-	keys, err := k.realmKeySet()
+	keys, err := k.realmKeySet(ctx)
 	if err != nil {
 		return KeycloakIdentity{}, err
 	}
