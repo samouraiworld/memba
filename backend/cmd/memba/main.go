@@ -404,6 +404,22 @@ func main() {
 		}
 		go pruneIDP(ctx, idpServer)
 		slog.Info("Adena OIDC IdP enabled", "issuer", idpConfig.Issuer)
+		// One signature, two sessions (ADR-003): GetWalletSessionToken opens
+		// the memba session a signature asked for, once the Keycloak realm's
+		// ID token for that login comes back. The realm is discovered on the
+		// first exchange, not here: a realm that is down never stops startup
+		// (the exchange answers Unavailable until it is back).
+		if idpConfig.KeycloakIssuer != "" {
+			walletSessions, err := idp.NewWalletSessions(idpConfig, idp.WalletSessionDeps{DB: database})
+			if err != nil {
+				slog.Error("IdP configuration error", "error", err)
+				os.Exit(1)
+			}
+			svc.SetWalletSessions(walletSessions)
+			slog.Info("wallet sessions from Keycloak ID tokens enabled", "keycloak_issuer", idpConfig.KeycloakIssuer, "client_id", idpConfig.KeycloakClientID)
+		} else {
+			slog.Warn("Adena OIDC IdP without " + idp.KeycloakIssuerEnv + ": GetWalletSessionToken answers Unimplemented, no memba session is opened from an IdP login")
+		}
 	}
 
 	// Sign-In with Ethereum (EVM accounts). Off unless MEMBA_ENABLE_SIWE with

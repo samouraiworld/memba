@@ -56,6 +56,8 @@ type harness struct {
 	clock    *testClock
 	cfg      Config
 	fallback int
+	// svc is the direct login's service, sharing db.
+	svc *service.MultisigService
 }
 
 func testSigningKey(t *testing.T) *ecdsa.PrivateKey {
@@ -109,7 +111,7 @@ func newHarness(t *testing.T, cfg Config, limiter *ratelimit.Limiter) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, srv: srv, db: database, clock: clock, cfg: cfg}
+	h := &harness{t: t, srv: srv, db: database, clock: clock, cfg: cfg, svc: svc}
 	h.h = srv.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.fallback++
 		w.WriteHeader(http.StatusTeapot)
