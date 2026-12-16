@@ -238,7 +238,7 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: TxCookie, Value: cookie, Path: "/", MaxAge: int(RequestLifetime / time.Second),
+		Name: TxCookie, Value: cookie, Path: "/", MaxAge: int((RequestLifetime + CancelGrace) / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	writeJSON(w, http.StatusOK, startResponse{RequestID: id, Payload: payload, ExpiresIn: int(RequestLifetime / time.Second)})

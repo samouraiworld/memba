@@ -183,7 +183,7 @@ func TestStartPayloadAndCookie(t *testing.T) {
 	}
 
 	setCookie := s.resp.Header().Get("Set-Cookie")
-	for _, attr := range []string{TxCookie + "=", "Path=/", "Max-Age=120", "HttpOnly", "Secure", "SameSite=Lax"} {
+	for _, attr := range []string{TxCookie + "=", "Path=/", "Max-Age=420", "HttpOnly", "Secure", "SameSite=Lax"} {
 		if !strings.Contains(setCookie, attr) {
 			t.Fatalf("Set-Cookie %q lacks %s", setCookie, attr)
 		}
@@ -661,6 +661,59 @@ func TestExpiredRequest(t *testing.T) {
 	s = h.start(w, false)
 	h.clock.t = h.clock.t.Add(119 * time.Second)
 	redirectParams(t, h.complete(s, w.signPayload(t, testChain, s.payload)))
+}
+
+// The page cancels on its own timer, started when start answers, and after an
+// expired_request from complete: both reach the IdP after expires_at. The
+// transaction cookie and the row outlive the attempt by CancelGrace, so that
+// cancel still finds them (even across a prune) and Keycloak gets
+// access_denied.
+func TestCancelAfterExpiry(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	w := newWallet(t)
+	s := h.start(w, true)
+	var maxAge int
+	for _, c := range s.resp.Result().Cookies() {
+		if c.Name == TxCookie {
+			maxAge = c.MaxAge
+		}
+	}
+	if want := int((RequestLifetime + CancelGrace) / time.Second); maxAge != want {
+		t.Fatalf("cookie Max-Age %d, want %d", maxAge, want)
+	}
+
+	// The page's timer fires late; a prune ran meanwhile.
+	h.clock.t = h.clock.t.Add(RequestLifetime + 30*time.Second)
+	if err := h.srv.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)))
+	if params.Get("error") != "access_denied" || params.Get("state") != testState {
+		t.Fatalf("timeout cancel: %v", params)
+	}
+
+	// complete answers expired_request, then the page cancels.
+	s = h.start(w, false)
+	proof := w.signPayload(t, testChain, s.payload)
+	h.clock.t = h.clock.t.Add(RequestLifetime + time.Second)
+	if r := h.complete(s, proof); oauthErrorOf(t, r) != errRequestExpired {
+		t.Fatalf("complete after expiry: %d %s", r.Code, r.Body)
+	}
+	if err := h.srv.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)); r.Code != http.StatusOK {
+		t.Fatalf("cancel after expired_request: %d %s", r.Code, r.Body)
+	}
+
+	// Past the grace the prune deletes the attempt.
+	h.clock.t = h.clock.t.Add(CancelGrace)
+	if err := h.srv.Prune(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM idp_auth_requests`); n != 0 {
+		t.Fatalf("%d attempts left past the grace", n)
+	}
 }
 
 // Cancel marks the attempt aborted, returns access_denied with the state, and

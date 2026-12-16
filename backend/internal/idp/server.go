@@ -41,6 +41,11 @@ const (
 	// PendingSessionLifetime is how long, after the signature, the memba
 	// session one signature may open stays claimable.
 	PendingSessionLifetime = 5 * time.Minute
+	// CancelGrace is how long past its expiry a sign-in attempt can still be
+	// cancelled: the page's timeout cancel, and its cancel after an
+	// expired_request, arrive after expires_at. The transaction cookie and
+	// the attempt's row outlive the attempt by that much.
+	CancelGrace = 5 * time.Minute
 )
 
 // Rate-limit buckets (internal/ratelimit.DefaultConfigs).
@@ -205,11 +210,16 @@ func (s *Server) client(id string) (Client, bool) {
 	return Client{}, false
 }
 
-// Prune deletes the rows of all three IdP tables whose expires_at has passed.
+// Prune deletes the rows of all three IdP tables whose expires_at has passed,
+// sign-in attempts only once CancelGrace has passed too.
 func (s *Server) Prune(ctx context.Context) error {
-	now := s.now().Unix()
-	for _, table := range []string{"idp_auth_requests", "idp_codes", "idp_pending_sessions"} {
-		if _, err := s.deps.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE expires_at < ?`, now); err != nil {
+	now := s.now()
+	for table, cutoff := range map[string]time.Time{
+		"idp_auth_requests":    now.Add(-CancelGrace),
+		"idp_codes":            now,
+		"idp_pending_sessions": now,
+	} {
+		if _, err := s.deps.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE expires_at < ?`, cutoff.Unix()); err != nil {
 			return fmt.Errorf("prune %s: %w", table, err)
 		}
 	}
