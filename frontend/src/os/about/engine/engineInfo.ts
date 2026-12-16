@@ -37,6 +37,7 @@ const appInfo: Record<OsAppId, { layer: Layer; detail: string; realm?: string; a
     profile: { layer: "hybrid", detail: "Published profiles and usernames live in Gno realms. Drafts stay local, and images are externally hosted. Publishing depends on the active network and release gates.", realm: "gno.land/r/demo/profile" },
     news: { layer: "offchain", detail: "Blog posts and release notes are published with Memba’s source and frontend releases." },
     devreport: { layer: "offchain", detail: "Gno development reports combine GitHub activity and the Gnolove service; they are not stored in Memba realms." },
+    ecosystem: { layer: "offchain", detail: "Interactive architecture map built from SHA-pinned public snapshots of gnolang/gno, the gnolove public catalogue, and Memba’s deployed realms." },
     terminal: { layer: "hybrid", detail: "Explore the chain through RPC and edit Gno drafts locally. A draft is not published merely by opening or editing it." },
     learn: { layer: "offchain", detail: "PeerDev lessons and learning content are served outside the chain." },
     meet: { layer: "offchain", detail: "Video meetings use Jitsi outside the chain. Audio and video are not written into public realms." },
@@ -53,7 +54,7 @@ export const FAMILIES = [
     { name: "Organise", summary: "Decide together, manage shared funds", apps: ["daos", "wallet", "multisig"] },
     { name: "Connect", summary: "Share, meet and stay informed", apps: ["feed", "profile", "meet", "news"] },
     { name: "Create & exchange", summary: "Discover apps, fund projects, hire", apps: ["store", "tokens", "nft", "market"] },
-    { name: "Explore & grow", summary: "Play, learn and understand Gno", apps: ["arcade", "quests", "live", "validators", "explorer", "devreport", "terminal", "learn", "settings"] },
+    { name: "Explore & grow", summary: "Play, learn and understand Gno", apps: ["arcade", "quests", "live", "validators", "explorer", "devreport", "ecosystem", "terminal", "learn", "settings"] },
 ] as const
 
 export const DAO: Brick = {

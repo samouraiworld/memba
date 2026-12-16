@@ -22,6 +22,7 @@ const PATHS = {
     tag: <><path d="M3 12V4h8l10 10-8 8z" /><circle cx="7.5" cy="7.5" r="1.5" /></>,
     quest: <path d="M6 21V4M6 4h11l-2 4 2 4H6" />,
     exp: <><circle cx="12" cy="12" r="8.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></>,
+    eco: <><circle cx="12" cy="12" r="3" /><circle cx="5.5" cy="6.5" r="2" /><circle cx="18.5" cy="6.5" r="2" /><circle cx="5.5" cy="17.5" r="2" /><circle cx="18.5" cy="17.5" r="2" /><path d="M7.2 7.8L9.7 9.9M16.8 7.8l-2.5 2.1M7.2 16.2l2.5-2.1M16.8 16.2l-2.5-2.1" /></>,
     chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
     prof: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></>,
     news: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M8 9h8M8 12h8M8 15h5" /></>,
@@ -40,7 +41,7 @@ export type IconName = keyof typeof PATHS
 const APP_ICON: Record<OsAppId, IconName> = {
     radio: "radio", daos: "dao", wallet: "wal", multisig: "msig", feed: "feed", live: "live", store: "store", arcade: "game", validators: "val",
     settings: "set", tokens: "tok", nft: "nft", market: "tag", quests: "quest", explorer: "exp", profile: "prof", news: "news",
-    devreport: "chart", terminal: "term", learn: "learn", meet: "meet", notes: "doc",
+    devreport: "chart", ecosystem: "eco", terminal: "term", learn: "learn", meet: "meet", notes: "doc",
 }
 
 export function Icon({ name }: { name: IconName }) {

@@ -32,6 +32,13 @@ Full changelogs are split by version range for easier navigation:
 
 - Both template CI lanes pin Gno `v1.9.0` (`fc88fda087bf7cc548bf725bde006feff7643ce9`), the release that `onyx-1` resumed on at block 1861503 and `gnoland-1` resumed on at block 2300803. The backend SDK and the Docker image’s `gnokey` use the same release.
 - Generated agent realms use `capability` as a loop variable to avoid shadowing the `cap` built-in (gnolang/gno#6208).
+### Ecosystem architecture maps pipeline (2026-12-14)
+- Added a deterministic, offline-reproducible ecosystem architecture map generator (`scripts/build-ecosystem-map.mjs`) backed by a SHA-pinned public snapshot (`docs/ecosystem/sources.snapshot.json`) centered on `gnolang/gno` (`gnovm`, `tm2`, `gno.land`, `examples`, `contribs`) and the 60 public repositories from GnoLove's Dev Report catalogue, alongside a secondary Memba OS internals map.
+- Enforced positive public-allowlist filtering prior to ingestion, strict HTML escaping plus DOMPurify sanitization on all generated standalone maps (`frontend/public/maps/*.html`), zero third-party network requests (opaque-origin iframe safe), and preserved Apache-2.0 notices for the pinned Archify v3.3.5 schema (`docs/ecosystem/THIRD_PARTY_NOTICES.md`).
+### Ecosystem architecture maps & Memba OS Ecosystem app (2026-12-14)
+- Added a deterministic, offline-reproducible ecosystem architecture map generator (`scripts/build-ecosystem-map.mjs`) backed by a SHA-pinned public snapshot (`docs/ecosystem/sources.snapshot.json`) centered on `gnolang/gno` (`gnovm`, `tm2`, `gno.land`, `examples`, `contribs`) and the 60 public repositories from GnoLove's Dev Report catalogue, alongside a secondary Memba Platform internals map.
+- Enforced positive public-allowlist filtering prior to ingestion, strict HTML escaping plus DOMPurify sanitization, CSP-safe externalized standalone assets (`frontend/public/maps/ecosystem-map.{css,js}`), Workbox `navigateFallbackDenylist` exclusion for `/maps/`, zero third-party network requests, and Apache-2.0 notices for the pinned Archify v3.3.5 schema (`docs/ecosystem/THIRD_PARTY_NOTICES.md`).
+- Added the native Memba OS `Ecosystem` app (`/os/ecosystem`) styled in Aqua Glass (Light & Dark themes) with an interactive pan/zoom blueprint canvas, directed dependency highlighting, Memba Platform view, searchable directory, and component inspector.
 
 ### Security and CI fixes (2026-12-09)
 - Both dependency trees now use cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). The frontend updates DOMPurify to 3.5.1 (CVE-2026-144292, CVE-2026-140391), viem to 2.58.10 with ws 8.23.1 (GHSA-37g9-w4hg-h9qr), and terser to 5.51.4 (GHSA-6jpm-p5cq-9q44).
