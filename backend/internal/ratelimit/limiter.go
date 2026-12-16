@@ -39,6 +39,9 @@ func DefaultConfigs() map[string]Config {
 		"indexer":            {MaxRequests: 90, Window: time.Minute},  // shared subnet: Live (10/min/tab) plus home/profile reads and bursts
 		"safe_tx":            {MaxRequests: 120, Window: time.Minute}, // Safe Transaction Service proxy: list, queue and history reads (cached 10 s)
 		"safe_tx_write":      {MaxRequests: 20, Window: time.Minute},  // Safe proposals and confirmations, layered on safe_tx
+		"idp-page":           {MaxRequests: 30, Window: time.Minute},  // Adena IdP: /authorize and /v1/authorize/* (one sign-in is 3 or 4 requests)
+		"idp-token":          {MaxRequests: 300, Window: time.Minute}, // Adena IdP /token, per IP before client auth: loose, every exchange comes from Keycloak
+		"idp-token-client":   {MaxRequests: 120, Window: time.Minute}, // Adena IdP /token, per authenticated client (AllowKey)
 		"default":            {MaxRequests: 100, Window: time.Minute}, // Fallback for unknown endpoints
 	}
 }
