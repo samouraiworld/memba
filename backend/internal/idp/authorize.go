@@ -41,6 +41,15 @@ const (
 	errChainRefused    = "unsupported_chain"
 	errRequestExpired  = "expired_request"
 	errRequestFinished = "request_finished"
+	errUnavailable     = "temporarily_unavailable"
+	// maxAuthRequests caps the sign-in attempts stored at once, whatever their
+	// status: start is unauthenticated and an attempt holds up to ~9 KB
+	// (state and nonce of 4 KB each), so the table stays under ~90 MB
+	// between two prunes. Past the cap start answers 503.
+	maxAuthRequests = 10000
+	// startPruneBatch is how many expired attempts, and expired codes, each
+	// start deletes.
+	startPruneBatch = 100
 )
 
 // codeChallengeRE is an S256 code challenge: base64url of 32 bytes.
@@ -226,15 +235,28 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, errServer)
 		return
 	}
-	_, err = s.deps.DB.ExecContext(r.Context(), `INSERT INTO idp_auth_requests
+	s.pruneBatch(r.Context(), now)
+	// One statement counts and inserts, so concurrent starts cannot pass the
+	// cap together.
+	res, err := s.deps.DB.ExecContext(r.Context(), `INSERT INTO idp_auth_requests
 		(id, client_id, redirect_uri, state, oidc_nonce, code_challenge, scopes, cookie_hash,
 		 address, chain_id, payload, payload_nonce, status, created_at, expires_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?)`,
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'started', ?, ?
+		WHERE (SELECT COUNT(*) FROM idp_auth_requests) < ?`,
 		id, req.ClientID, req.RedirectURI, req.State, req.Nonce, req.CodeChallenge, req.Scopes, sha256Hex(cookie),
-		in.Address, in.ChainID, payload, nonce, now.Unix(), expires.Unix())
+		in.Address, in.ChainID, payload, nonce, now.Unix(), expires.Unix(), maxAuthRequests)
+	var stored int64
+	if err == nil {
+		stored, err = res.RowsAffected()
+	}
 	if err != nil {
 		slog.Error("idp: store auth request", "error", err)
 		writeError(w, http.StatusInternalServerError, errServer)
+		return
+	}
+	if stored != 1 {
+		slog.Warn("idp: sign-in attempts at the cap, start refused", "max", maxAuthRequests)
+		writeError(w, http.StatusServiceUnavailable, errUnavailable)
 		return
 	}
 	http.SetCookie(w, &http.Cookie{

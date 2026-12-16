@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -661,6 +662,59 @@ func TestExpiredRequest(t *testing.T) {
 	s = h.start(w, false)
 	h.clock.t = h.clock.t.Add(119 * time.Second)
 	redirectParams(t, h.complete(s, w.signPayload(t, testChain, s.payload)))
+}
+
+// start is unauthenticated and stores up to ~9 KB per attempt: it deletes
+// expired attempts (past CancelGrace) and codes itself, a bounded batch at a
+// time, and refuses new attempts once maxAuthRequests are stored.
+func TestStartBoundsStoredAttempts(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	w := newWallet(t)
+	now := h.clock.t.Unix()
+	if _, err := h.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+		INSERT INTO idp_auth_requests (id, client_id, redirect_uri, state, oidc_nonce, code_challenge, scopes,
+			cookie_hash, address, chain_id, payload, payload_nonce, status, created_at, expires_at)
+		SELECT 'r' || i, 'c', 'r', 's', 'n', 'cc', 'sc', 'h', 'a', 'ch', 'p', 'pn' || i, 'started', ?, ? FROM n`,
+		maxAuthRequests, now, now+120); err != nil {
+		t.Fatal(err)
+	}
+	p := newPKCE(t)
+	startBody := startRequest{Query: authorizeQuery(p, false).Encode(), Address: w.address, ChainID: testChain}
+	r := h.postJSON("/v1/authorize/start", startBody)
+	if r.Code != http.StatusServiceUnavailable || oauthErrorOf(t, r) != "temporarily_unavailable" {
+		t.Fatalf("start at the cap: %d %s", r.Code, r.Body)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM idp_auth_requests`); n != maxAuthRequests {
+		t.Fatalf("%d attempts stored, want %d", n, maxAuthRequests)
+	}
+
+	// Attempts past the grace and expired codes go on the next start; an
+	// attempt expired within the grace and a live code stay.
+	graceCutoff := now - int64(CancelGrace/time.Second)
+	if _, err := h.db.Exec(`UPDATE idp_auth_requests SET expires_at = ? WHERE CAST(substr(id, 2) AS INTEGER) <= ?`,
+		graceCutoff-1, 2*startPruneBatch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.db.Exec(`UPDATE idp_auth_requests SET expires_at = ? WHERE id = 'r9999'`, now-1); err != nil {
+		t.Fatal(err)
+	}
+	for i, exp := range []int64{now - 1, now - 1000, now + 60} {
+		if _, err := h.db.Exec(`INSERT INTO idp_codes (code_hash, request_id, client_id, redirect_uri, code_challenge,
+			oidc_nonce, sub, address, chain_id, auth_time, expires_at) VALUES (?, 'r', 'c', 'r', 'cc', 'n', 's', 'a', 'ch', ?, ?)`,
+			fmt.Sprint("code", i), now, exp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.start(w, false)
+	if n := h.count(`SELECT COUNT(*) FROM idp_auth_requests WHERE expires_at < ?`, graceCutoff); n != startPruneBatch {
+		t.Fatalf("%d attempts past the grace left, want %d (one batch deleted)", n, startPruneBatch)
+	}
+	if h.count(`SELECT COUNT(*) FROM idp_auth_requests WHERE id = 'r9999'`) != 1 {
+		t.Fatal("start deleted an attempt still within the grace")
+	}
+	if n := h.count(`SELECT COUNT(*) FROM idp_codes`); n != 1 || h.count(`SELECT COUNT(*) FROM idp_codes WHERE code_hash = 'code2'`) != 1 {
+		t.Fatalf("%d codes left, want the live one", n)
+	}
 }
 
 // The page cancels on its own timer, started when start answers, and after an

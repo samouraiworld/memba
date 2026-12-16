@@ -226,6 +226,23 @@ func (s *Server) Prune(ctx context.Context) error {
 	return nil
 }
 
+// pruneBatch deletes at most startPruneBatch sign-in attempts past
+// CancelGrace and as many expired codes, through the expires_at indexes.
+// start calls it, so that what start stores between two hourly prunes stays
+// bounded; a failure is only logged.
+func (s *Server) pruneBatch(ctx context.Context, now time.Time) {
+	for table, cutoff := range map[string]time.Time{
+		"idp_auth_requests": now.Add(-CancelGrace),
+		"idp_codes":         now,
+	} {
+		if _, err := s.deps.DB.ExecContext(ctx, `DELETE FROM `+table+` WHERE rowid IN
+			(SELECT rowid FROM `+table+` WHERE expires_at < ? ORDER BY expires_at LIMIT ?)`,
+			cutoff.Unix(), startPruneBatch); err != nil {
+			slog.Warn("idp: prune on start", "table", table, "error", err)
+		}
+	}
+}
+
 // oauthError is an error response body (RFC 6749 5.2).
 type oauthError struct {
 	Error string `json:"error"`
