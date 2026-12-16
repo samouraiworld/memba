@@ -176,6 +176,44 @@ func TestConfigFromEnv(t *testing.T) {
 	}
 }
 
+// Off Fly, the production rules still apply to any issuer that is not on a
+// loopback host: only a local issuer may run as a dev IdP.
+func TestConfigFromEnvStrictOffLoopback(t *testing.T) {
+	base := prodEnv(t)
+	delete(base, "FLY_APP_NAME")
+	if _, err := ConfigFromEnv(envOf(base)); err != nil {
+		t.Fatalf("complete config off Fly: %v", err)
+	}
+	cases := map[string]map[string]string{
+		"http issuer":              {IssuerEnv: "http://wallet-idp.example"},
+		"http Keycloak issuer":     {KeycloakIssuerEnv: "http://auth.example/realms/x"},
+		"http redirect URI":        {ClientsEnv: clientsJSON(t, "http://auth.example/cb")},
+		"no Keycloak realm":        {KeycloakIssuerEnv: "", KeycloakClientIDEnv: ""},
+		"issuer host is CORS host": {IssuerEnv: "https://memba.club"},
+		"issuer host is login domain": {
+			IssuerEnv: "https://login.memba.club", "MEMBA_LOGIN_DOMAINS": "memba.club,login.memba.club",
+		},
+		"localhost suffix is not loopback": {IssuerEnv: "http://localhost.example"},
+	}
+	for name, over := range cases {
+		t.Run(name, func(t *testing.T) {
+			if _, err := ConfigFromEnv(with(base, over)); err == nil {
+				t.Fatal("accepted off Fly with a non-loopback issuer")
+			}
+		})
+	}
+	// Loopback issuers stay dev: http everywhere, no Keycloak realm needed.
+	for _, issuer := range []string{"http://localhost:8090", "http://127.0.0.1:8090", "http://127.8.9.10", "http://[::1]:8090"} {
+		dev := with(base, map[string]string{
+			IssuerEnv: issuer, ClientsEnv: clientsJSON(t, "http://localhost:8080/realms/x/broker/adena/endpoint"),
+			KeycloakIssuerEnv: "http://localhost:8080/realms/x",
+		})
+		if _, err := ConfigFromEnv(dev); err != nil {
+			t.Fatalf("loopback issuer %s: %v", issuer, err)
+		}
+	}
+}
+
 // The IdP refuses to run without a set of accepted chains: the payload's chain
 // comes from that set, never from an accept-any default.
 func TestNewRequiresAcceptedChains(t *testing.T) {

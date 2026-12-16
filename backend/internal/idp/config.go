@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -65,14 +66,32 @@ func (c Config) Enabled() bool { return c.Issuer != "" }
 
 // ConfigFromEnv reads the IdP configuration. An empty MEMBA_IDP_ISSUER gives
 // the disabled zero Config. Any other value must configure a complete IdP:
-// a partial configuration is an error, never a partly working issuer. In
-// production (FLY_APP_NAME set) the production rules apply as well.
+// a partial configuration is an error, never a partly working issuer. The
+// production rules apply as well in production (FLY_APP_NAME set) and to any
+// issuer whose host is not loopback: only an issuer on localhost, 127.0.0.0/8
+// or ::1 runs as a dev IdP (http allowed, Keycloak realm optional).
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
-	cfg, problems := parseConfig(getenv, getenv("FLY_APP_NAME") != "")
+	strict := getenv("FLY_APP_NAME") != "" || !loopbackIssuer(strings.TrimSpace(getenv(IssuerEnv)))
+	cfg, problems := parseConfig(getenv, strict)
 	if len(problems) > 0 {
 		return Config{}, errors.New(strings.Join(problems, "; "))
 	}
 	return cfg, nil
+}
+
+// loopbackIssuer reports whether issuer is a URL on localhost, 127.0.0.0/8 or
+// ::1. Anything else, a malformed value included, is not.
+func loopbackIssuer(issuer string) bool {
+	u, err := url.Parse(issuer)
+	if err != nil {
+		return false
+	}
+	host := u.Hostname()
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // ProductionConfigErrors lists why an enabled IdP may not run in production:
