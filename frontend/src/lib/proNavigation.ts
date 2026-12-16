@@ -3,7 +3,7 @@ import { NAV, navEntryAvailable, type NavEntry } from './navManifest'
 /** Presentation only: routes, icons and availability remain owned by NAV. */
 export const PRO_NAV_GROUPS = [
     { label: 'Workspace', ids: ['dao', 'tokens', 'multisig', 'organizations'] },
-    { label: 'Network', ids: ['validators', 'alerts'] },
+    { label: 'Network', ids: ['validators', 'usage', 'alerts'] },
     { label: 'Explore', ids: ['directory', 'appstore', 'marketplace', 'feed'] },
     { label: 'Community', ids: ['gnolove', 'quests', 'leaderboard', 'points', 'blog'] },
     { label: 'Account & help', ids: ['profile', 'settings', 'candidature', 'extensions', 'feedback', 'changelogs', 'quest-admin'] },

@@ -18,7 +18,7 @@ import {
     PuzzlePiece, ShoppingBag,
     User, Gear, Bank, Megaphone,
     UsersThree, Trophy, ClockCounterClockwise, ShieldStar, Newspaper,
-    ChatCircle, Storefront, Medal,
+    ChatCircle, Storefront, Medal, ChartLine,
 } from '@phosphor-icons/react'
 import { ACTIVE_NETWORK_KEY, networkHasRealms } from './config'
 
@@ -66,6 +66,7 @@ export const NAV: NavEntry[] = [
     // its gated `?tab=explorer` tab (2026-07-08), so there is no separate nav entry.
     { id: 'directory', to: '/directory', label: 'Directory', Icon: FolderOpen, group: 'explore', showOn: 'both' },
     { id: 'validators', to: '/validators', label: 'Validators', Icon: LinkSimpleHorizontal, group: 'govern', showOn: 'both' },
+    { id: 'usage', to: '/usage', label: 'Usage', Icon: ChartLine, group: 'explore', showOn: 'both' },
     { id: 'alerts', to: '/alerts', label: 'Alerts', Icon: Bell, group: 'govern', showOn: 'both' },
     { id: 'gnolove', to: '/gnolove', label: 'Dev Report', Icon: Heart, group: 'explore', showOn: 'both' },
     { id: 'quests', to: '/quests', label: 'Quests', Icon: GameController, group: 'explore', showOn: 'both', requiresRealms: true },
@@ -126,7 +127,7 @@ const PRIMARY_TABS_MEMBER = ['home', 'feed', 'dao', 'tokens', 'alerts']
 // (`marketplace`, `appstore`), which otherwise had no mobile entry point at all.
 // Per-audience primary tabs are filtered out at render time so nothing is shown
 // twice (see mobileMoreNav).
-const MORE_NAV_IDS = ['dashboard', 'directory', 'marketplace', 'appstore', 'validators', 'gnolove', 'quests', 'feed', 'blog', 'changelogs', 'extensions', 'alerts']
+const MORE_NAV_IDS = ['dashboard', 'directory', 'usage', 'marketplace', 'appstore', 'validators', 'gnolove', 'quests', 'feed', 'blog', 'changelogs', 'extensions', 'alerts']
 const MORE_ACCOUNT_IDS = ['profile', 'points', 'settings', 'multisig', 'feedback']
 
 const visibleFor = (connected: boolean) => (e: NavEntry) => (!e.requiresAuth || connected) && navEntryAvailable(e)

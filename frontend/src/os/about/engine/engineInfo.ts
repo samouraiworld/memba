@@ -34,6 +34,7 @@ const appInfo: Record<OsAppId, { layer: Layer; detail: string; realm?: string; a
     market: { layer: "hybrid", detail: "Services use an onchain escrow to hold funds and settle work under its rules. NFT and token trading are separate upcoming lanes. Service availability is release-gated.", realm: MEMBA_DAO.escrowPath },
     quests: { layer: "hybrid", detail: "Activity checks and XP use the backend and browser. Signed quest attestations can be claimed on Gno. XP does not automatically grant DAO voting power or rewards.", realm: SAMCREW + "memba_quest_attestation_v1" },
     explorer: { layer: "hybrid", detail: "Reads chain records and realm code through RPC and explorers. Directory indexes help discovery; published source is the reference." },
+    usage: { layer: "offchain", detail: "The gnomonitoring service counts calls, gas, fees and storage from chain data. Memba reads its public figures and stores nothing; the chain remains the source of settled state." },
     profile: { layer: "hybrid", detail: "Published profiles and usernames live in Gno realms. Drafts stay local, and images are externally hosted. Publishing depends on the active network and release gates.", realm: "gno.land/r/demo/profile" },
     news: { layer: "offchain", detail: "Blog posts and release notes are published with Memba’s source and frontend releases." },
     devreport: { layer: "offchain", detail: "Gno development reports combine GitHub activity and the Gnolove service; they are not stored in Memba realms." },
@@ -47,6 +48,7 @@ export const FEATURES: readonly Brick[] = OS_APPS.map(app => ({
     id: app.id, name: app.id === "multisig" ? "Shared wallets" : app.name,
     summary: app.id === "tokens" ? "Create tokens and fund projects" : app.id === "nft" ? "Create, collect and curate NFTs" : app.summary,
     ...appInfo[app.id], code: REPO + (app.id === "devreport" ? "frontend/src/pages/gnolove"
+        : app.id === "usage" ? "frontend/src/pages/Usage.tsx"
         : app.id === "daos" || app.id === "wallet" || app.id === "multisig" ? `frontend/src/os/${app.id}` : `frontend/src/os/apps/${app.id}`),
 }))
 
@@ -54,7 +56,7 @@ export const FAMILIES = [
     { name: "Organise", summary: "Decide together, manage shared funds", apps: ["daos", "wallet", "multisig"] },
     { name: "Connect", summary: "Share, meet and stay informed", apps: ["feed", "profile", "meet", "news"] },
     { name: "Create & exchange", summary: "Discover apps, fund projects, hire", apps: ["store", "tokens", "nft", "market"] },
-    { name: "Explore & grow", summary: "Play, learn and understand Gno", apps: ["arcade", "quests", "live", "validators", "explorer", "devreport", "ecosystem", "terminal", "learn", "settings"] },
+    { name: "Explore & grow", summary: "Play, learn and understand Gno", apps: ["arcade", "quests", "live", "validators", "explorer", "usage", "devreport", "ecosystem", "terminal", "learn", "settings"] },
 ] as const
 
 export const DAO: Brick = {

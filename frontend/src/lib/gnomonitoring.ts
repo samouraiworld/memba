@@ -171,7 +171,37 @@ async function monitoringFetch<T>(
     params?: Record<string, string>,
     signal?: AbortSignal,
 ): Promise<T | null> {
-    if (!GNO_MONITORING_API_URL) return null
+    const result = await monitoringFetchResult<T>(path, params, signal)
+    return result.ok ? result.data : null
+}
+
+/** Outcome of a gnomonitoring read that keeps the failure detail. */
+export type MonitoringResult<T> =
+    | { ok: true; data: T }
+    | {
+        ok: false
+        /** HTTP status, or null when no response arrived (network error,
+         *  timeout, abort, or no API URL configured). */
+        status: number | null
+        /** Response body text (gnomonitoring answers errors in plain text). */
+        message: string
+    }
+
+/**
+ * Same request as monitoringFetch, but a failure says why: the HTTP status and
+ * body of a non-2xx answer, or status null when nothing came back. Pages that
+ * show a distinct state per failure (a chain the server does not serve, a
+ * period beyond its retention, a busy server) read through this; everything
+ * else keeps monitoringFetch and its plain null.
+ */
+export async function monitoringFetchResult<T>(
+    path: string,
+    params?: Record<string, string>,
+    signal?: AbortSignal,
+    opts: { warnOnRejection?: boolean } = {},
+): Promise<MonitoringResult<T>> {
+    if (!GNO_MONITORING_API_URL) return { ok: false, status: null, message: "monitoring API not configured" }
+    const warn = opts.warnOnRejection ?? true
 
     const url = new URL(path, GNO_MONITORING_API_URL)
     if (params) {
@@ -192,12 +222,14 @@ async function monitoringFetch<T>(
             headers: { Accept: "application/json" },
         })
         if (!res.ok) {
-            if (isMisconfigStatus(res.status)) warnOnRejection(path, res.status)
-            return null
+            if (warn && isMisconfigStatus(res.status)) warnOnRejection(path, res.status)
+            const message = await res.text().catch(() => "")
+            return { ok: false, status: res.status, message: message.trim() }
         }
-        return await res.json() as T
+        return { ok: true, data: await res.json() as T }
     } catch {
-        return null // network error, timeout, or abort — graceful degradation
+        // network error, timeout, abort, or a 2xx body that is not JSON
+        return { ok: false, status: null, message: "network error" }
     } finally {
         clearTimeout(timeout)
     }

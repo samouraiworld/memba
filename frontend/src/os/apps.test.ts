@@ -40,6 +40,11 @@ describe("Memba OS app registry", () => {
         expect(appForRoute("leaderboard")?.id).toBe("quests")
     })
 
+    it("gives realm usage its own Usage app at /os/usage", () => {
+        expect(appForRoute("usage")?.id).toBe("usage")
+        expect(getApp("usage")).toMatchObject({ name: "Usage", slug: "usage", dock: false })
+    })
+
     it("names the gnolove app Dev Report at /os/dev-report", () => {
         expect(getApp("devreport")).toMatchObject({ name: "Dev Report", slug: "dev-report" })
     })
