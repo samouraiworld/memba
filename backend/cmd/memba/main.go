@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -46,9 +47,10 @@ var startTime = time.Now()
 
 // productionConfigErrors returns the production configuration problems that stop
 // startup: a missing ED25519_SEED (every restart would end every session, and an
-// ephemeral key is not what the operator meant to run) and unsigned logins allowed
-// (AllowUnsignedAuthEnv: anyone could obtain a session for any address). No-op off
-// Fly (FLY_APP_NAME unset, the production signal) so local dev may still use both.
+// ephemeral key is not what the operator meant to run), unsigned logins allowed
+// (AllowUnsignedAuthEnv: anyone could obtain a session for any address) and a
+// local login domain in LoginDomainsEnv. No-op off Fly (FLY_APP_NAME unset, the
+// production signal) so local dev may still use all three.
 // getenv is injected for testability.
 func productionConfigErrors(getenv func(string) string) []string {
 	if getenv("FLY_APP_NAME") == "" {
@@ -60,6 +62,17 @@ func productionConfigErrors(getenv func(string) string) []string {
 	}
 	if auth.UnsignedAuthAllowedIn(getenv) {
 		errs = append(errs, auth.AllowUnsignedAuthEnv+" is enabled — logins without a valid signature would be accepted; unset it")
+	}
+	// A local dev domain in production would accept a login signed for any
+	// page served on the user's own machine. A malformed list is reported by
+	// NewMultisigService; only loopback entries are checked here.
+	if domains, err := auth.ParseLoginDomains(getenv(auth.LoginDomainsEnv)); err == nil {
+		for _, d := range domains {
+			host, _, _ := strings.Cut(d, ":")
+			if ip := net.ParseIP(host); host == "localhost" || strings.HasSuffix(host, ".localhost") || (ip != nil && ip.IsLoopback()) {
+				errs = append(errs, auth.LoginDomainsEnv+" lists the local domain "+d+" — remove it in production")
+			}
+		}
 	}
 	return errs
 }

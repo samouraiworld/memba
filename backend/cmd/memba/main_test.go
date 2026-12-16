@@ -508,7 +508,17 @@ func TestProductionConfigErrors(t *testing.T) {
 	if errs := productionConfigErrors(prod(map[string]string{"ED25519_SEED": ""})); !has(errs, "ED25519_SEED") {
 		t.Fatalf("missing ED25519_SEED in production must fail startup, got %v", errs)
 	}
-	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": "1"})); len(errs) != 0 {
+	for _, v := range []string{"memba.club,localhost:5173", "LOCALHOST", "app.localhost:8080", "127.0.0.1:5173"} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_LOGIN_DOMAINS": v})); !has(errs, "MEMBA_LOGIN_DOMAINS") {
+			t.Fatalf("MEMBA_LOGIN_DOMAINS=%q in production must fail startup, got %v", v, errs)
+		}
+	}
+	for _, v := range []string{"", "memba.club", "memba.club,www.memba.club"} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_LOGIN_DOMAINS": v})); len(errs) != 0 {
+			t.Fatalf("MEMBA_LOGIN_DOMAINS=%q must not fail startup, got %v", v, errs)
+		}
+	}
+	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": "1", "MEMBA_LOGIN_DOMAINS": "localhost:5173"})); len(errs) != 0 {
 		t.Fatalf("off Fly (dev): unsigned auth and no seed stay allowed, got %v", errs)
 	}
 }

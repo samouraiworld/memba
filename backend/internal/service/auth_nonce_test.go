@@ -209,6 +209,22 @@ func TestGetToken_InvalidSignatureKeepsNonce(t *testing.T) {
 	}
 }
 
+// A failure of the used-nonce store decides nothing about the login: it is an
+// internal error, never a denial the frontend would show as a refused sign-in.
+func TestGetToken_NonceStoreFailureIsInternal(t *testing.T) {
+	t.Setenv(auth.AllowUnsignedAuthEnv, "")
+	h := setup(t)
+	svc := loginService(h.db)
+	req, _, _, _ := signedLoginRequest(t, svc)
+	if _, err := h.db.Exec(`DROP TABLE adena_used_nonces`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := getToken(svc, req)
+	if connect.CodeOf(err) != connect.CodeInternal {
+		t.Fatalf("nonce store failure: want internal, got %v", err)
+	}
+}
+
 func TestPruneLoginNonces(t *testing.T) {
 	h := setup(t)
 	now := time.Now().Unix()

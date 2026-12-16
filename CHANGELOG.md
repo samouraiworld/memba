@@ -42,7 +42,7 @@ Full changelogs are split by version range for easier navigation:
 ### Security: Adena login hardening (2026-12-14)
 - A signed login challenge now gives exactly one session. The used nonce is stored in the database (`adena_used_nonces`, migration 044) instead of process memory, so a replay is refused also after a restart, and two concurrent submissions yield one session. The nonce is recorded only after the signature verifies: a forged signature cannot use up a user's real login. Expired rows are pruned hourly.
 - The memo the user signs in Adena now names the site: `Login to memba.club | nonce: …` instead of `Login to Memba Multisig Service | nonce: …`. The sign-in window shows the same text, so a user on another site can spot a relay. The backend accepts only the domains in `MEMBA_LOGIN_DOMAINS` (default `memba.club`; local dev sets `localhost:5173`). A login signed with the old memo is refused: a tab opened before this release must be reloaded.
-- In production (Fly) the backend refuses to start when `MEMBA_ALLOW_UNSIGNED_AUTH` is on or `ED25519_SEED` is missing; the unsigned flag was only a warning before.
+- In production (Fly) the backend refuses to start when `MEMBA_ALLOW_UNSIGNED_AUTH` is on, `ED25519_SEED` is missing or `MEMBA_LOGIN_DOMAINS` lists a local domain (`localhost`, a loopback address); the unsigned flag was only a warning before.
 - Session tokens without a `chain_id` are refused, and a login with no chain is no longer minted.
 
 ### Security and CI fixes (2026-12-09)
