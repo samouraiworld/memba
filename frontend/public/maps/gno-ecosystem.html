@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>gnolang/gno &amp; Ecosystem Architecture</title>
+<link rel="stylesheet" href="./ecosystem-map.css" />
+</head>
+<body>
+<div class="shell">
+<header class="topbar">
+  <div class="title-group"><h1>gnolang/gno &amp; Ecosystem Architecture</h1><p class="sub">Core monorepo (9f71d6e745 / v1.9.0) and 60 verified public ecosystem repositories</p></div>
+  <div class="top-actions">
+    <a class="nav-pill current" href="./gno-ecosystem.html">Gno Ecosystem</a>
+    <a class="nav-pill" href="./memba-platform.html">Memba Platform</a>
+    <a class="nav-pill" href="/os/ecosystem">Open in Memba</a>
+    <button type="button" id="theme-toggle" class="theme-btn">Toggle theme</button>
+    <span class="meta-pill">archify v3.3.5 (Apache-2.0)</span>
+  </div>
+</header>
+<div class="controls">
+  <nav class="lens-bar" aria-label="Architecture lenses"><button type="button" class="lens-btn active" data-lens="all">Full Ecosystem</button><button type="button" class="lens-btn" data-lens="gno-core">gnolang/gno Core</button><button type="button" class="lens-btn" data-lens="validators">Validators &amp; Infra</button><button type="button" class="lens-btn" data-lens="wallets-sdk">Wallets &amp; SDK</button><button type="button" class="lens-btn" data-lens="apps-memba">Apps &amp; Memba OS</button><button type="button" class="lens-btn" data-lens="samourai">Samourai Stack</button></nav>
+  <input id="eco-search" class="search-input" type="search" placeholder="Filter repositories, modules, realms..." aria-label="Filter components">
+</div>
+<div class="workspace">
+  <main id="canvas" class="canvas"><section class="layer-band" data-layer-band="gno-core">
+  <h2><span>gnolang/gno Core Protocol</span><span class="count">14</span></h2>
+  <div class="node-grid"><article class="node-card core-hub" data-id="gnovm" data-layer="gno-core" data-category="" tabindex="0">
+  <div class="node-head"><span class="node-title">GnoVM</span><span class="badge">gnovm/</span></div>
+  <p class="node-desc">Deterministic interpreted Go VM, preprocessor, gas metering, embedded stdlibs (#6508), crypto/bls12381 (#6375), builtin/cur deploy guard (#6208).</p>
+  <div class="subs"><code>gnovm/pkg/gnolang</code> <code>gnovm/stdlibs</code> <code>gnovm/embed.go</code> <code>gnovm/cmd/gno</code></div>
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno/tree/9f71d6e745/gnovm/" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card core-hub" data-id="tm2" data-layer="gno-core" data-category="" tabindex="0">
+  <div class="node-head"><span class="node-title">Tendermint2 (TM2)</span><span class="badge">tm2/</span></div>
+  <p class="node-desc">BFT consensus, ABCI, mempool, P2P, Amino canonical codec, IAVL state tree, auth:p:frozen_addrs (#6520), multisig up to 32 keys / 7 levels (#6602).</p>
+  <div class="subs"><code>tm2/pkg/bft</code> <code>tm2/pkg/amino</code> <code>tm2/pkg/crypto</code> <code>tm2/pkg/iavl</code> <code>tm2/pkg/p2p</code> <code>tm2/pkg/sdk</code></div>
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno/tree/9f71d6e745/tm2/" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card core-hub" data-id="gnoland" data-layer="gno-core" data-category="" tabindex="0">
+  <div class="node-head"><span class="node-title">gno.land Node &amp; CLI</span><span class="badge">gno.land/</span></div>
+  <p class="node-desc">gnoland blockchain node, gnoweb server-side realm renderer, gnokey canonical signer, genesis &amp; upgrades ledger.</p>
+  <div class="subs"><code>gno.land/cmd/gnoland</code> <code>gno.land/cmd/gnoweb</code> <code>gno.land/cmd/gnokey</code> <code>gno.land/pkg/sdk/vm</code></div>
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno/tree/9f71d6e745/gno.land/" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card core-hub" data-id="gno-examples" data-layer="gno-core" data-category="" tabindex="0">
+  <div class="node-head"><span class="node-title">System Realms &amp; Packages</span><span class="badge">examples/</span></div>
+  <p class="node-desc">Core governance and standard library realms/packages: GovDAO, r/sys/validators, r/sys/users, p/nt/*, r/gnoland/*.</p>
+  <div class="subs"><code>examples/gno.land/r/gov/dao</code> <code>examples/gno.land/r/sys/validators</code> <code>examples/gno.land/p/nt</code></div>
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno/tree/9f71d6e745/examples/" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card core-hub" data-id="gno-contribs" data-layer="gno-core" data-category="" tabindex="0">
+  <div class="node-head"><span class="node-title">Core Contribs &amp; Tooling</span><span class="badge">contribs/</span></div>
+  <p class="node-desc">First-party operational binaries: gnodev, gnofaucet, gnokms remote signer, tx-archive, gpao, gnohealth, gnogenesis.</p>
+  <div class="subs"><code>contribs/gnodev</code> <code>contribs/gnokms</code> <code>contribs/tx-archive</code> <code>contribs/gnofaucet</code> <code>contribs/gpao</code></div>
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno/tree/9f71d6e745/contribs/" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card featured" data-id="gnolang/gno" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gno</span><span class="badge">core</span></div>
+  <p class="node-desc">Gno: An interpreted, stack-based Go virtual machine to build succinct and composable apps + gno.land: a blockchain for timeless code and fair open-source.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/hackerspace" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/hackerspace</span><span class="badge">core</span></div>
+  <p class="node-desc">Tinker, build, explore Gno - without the monorepo!</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/hackerspace" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/faucet-hub" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/faucet-hub</span><span class="badge">core</span></div>
+  <p class="node-desc">Faucet frontend for Gno chains</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/faucet-hub" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/faucet" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/faucet</span><span class="badge">core</span></div>
+  <p class="node-desc">A minimal and configurable Gno.land / TM2 faucet</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/faucet" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/getting-started" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/getting-started</span><span class="badge">core</span></div>
+  <p class="node-desc">The easiest way to try Gno</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/getting-started" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/repo-template" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/repo-template</span><span class="badge">core</span></div>
+  <p class="node-desc">Boilerplate for building real-world Gno apps with dev tools and structure.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/repo-template" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/gno-by-example" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gno-by-example</span><span class="badge">core</span></div>
+  <p class="node-desc">Tutorials and snippets for learning Gno</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno-by-example" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/workshops" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/workshops</span><span class="badge">core</span></div>
+  <p class="node-desc">https://www.youtube.com/@_gnoland</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/workshops" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/blog" data-layer="gno-core" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/blog</span><span class="badge">core</span></div>
+  <p class="node-desc">core public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/blog" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article></div>
+</section>
+<section class="layer-band" data-layer-band="apps-memba">
+  <h2><span>Ecosystem Apps &amp; Memba</span><span class="count">30</span></h2>
+  <div class="node-grid"><article class="node-card" data-id="onbloc/gnoscan" data-layer="apps-memba" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/gnoscan</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">GnoScan is a Gno.land blockchain explorer, making on-chain data readable and intuitive for everyone.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/gnoscan" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="TERITORI/teritori-dapp" data-layer="apps-memba" data-category="partner" tabindex="0">
+  <div class="node-head"><span class="node-title">TERITORI/teritori-dapp</span><span class="badge">partner</span></div>
+  <p class="node-desc">partner public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/TERITORI/teritori-dapp" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/zenao" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/zenao</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Zenao</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/zenao" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gnolove" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gnolove</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Gnolove</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gnolove" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/peerdev" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/peerdev</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Peer Dev is a Youtube Channel to learn development around p2p, blockchain, smartcontracts and distributed protocols</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/peerdev" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="allinbits/dither.chat" data-layer="apps-memba" data-category="partner" tabindex="0">
+  <div class="node-head"><span class="node-title">allinbits/dither.chat</span><span class="badge">partner</span></div>
+  <p class="node-desc">A monorepo of all the services, indexers, and frontend for dither.chat</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/allinbits/dither.chat" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card featured" data-id="samouraiworld/memba" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/memba</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Multisig Wallet &amp; Decentralized Governances - Exploration</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/memba" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gno-agent-workspace" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gno-agent-workspace</span><span class="badge">samourai</span></div>
+  <p class="node-desc">samourai public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gno-agent-workspace" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="onbloc/gno-ibc" data-layer="apps-memba" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/gno-ibc</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">Gno.land IBC for EVM based chains via Union protocol.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/gno-ibc" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/community-scripts" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/community-scripts</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">A collection of various community scripts and tests that will eventually become mainstream</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/community-scripts" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gnoland-packages" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gnoland-packages</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Centralized repo with all our Samcrew packages on Gnoland (Subscription, piechart, ...)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gnoland-packages" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gnodaokit" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gnodaokit</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Framework for Building Decentralized Autonomous Organizations (DAOs) in Gnolang</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gnodaokit" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/katana" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/katana</span><span class="badge">samourai</span></div>
+  <p class="node-desc">samourai public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/katana" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gno-onboarding-bot" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gno-onboarding-bot</span><span class="badge">samourai</span></div>
+  <p class="node-desc">samourai public repository (inactive)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gno-onboarding-bot" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/gno-govdao-activity-parser" data-layer="apps-memba" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gno-govdao-activity-parser</span><span class="badge">samourai</span></div>
+  <p class="node-desc">samourai public repository (inactive)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gno-govdao-activity-parser" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnoscope" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnoscope</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">gnoverse public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnoscope" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnoshot" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnoshot</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Screenshots of gno.land pages: the whole gnoweb page, and the crop that matters — the realm's own render.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnoshot" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/memeland" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/memeland</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">meme.land: A Gno-powered meme sharing platform where you can share and upvote memes. Built with React and the Gno programming language.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/memeland" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/x402" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/x402</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">gnoverse public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/x402" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnonightsky" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnonightsky</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">gnoverse public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnonightsky" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/boards2-mobile" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/boards2-mobile</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">gnoverse public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/boards2-mobile" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/awesome-gno" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/awesome-gno</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Curated list of great gno.land resources by the community.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/awesome-gno" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/dsocial" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/dsocial</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Experimental: Social apps, tools, researchs and dApps on Gno.land</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/dsocial" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gno-explorer" data-layer="apps-memba" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gno-explorer</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Allows one to use the indexer to see certain pre-configured data points: number of realms, number of packages, number of addresses...etc. on Gno.land</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gno-explorer" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="onbloc/gno-token-resource" data-layer="apps-memba" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/gno-token-resource</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">Gnoland token resources maintained by Onbloc</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/gno-token-resource" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="onbloc/gnoland-bridge" data-layer="apps-memba" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/gnoland-bridge</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">onbloc public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/gnoland-bridge" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="onbloc/gno-ibc-relayer-api" data-layer="apps-memba" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/gno-ibc-relayer-api</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">API server for querying IBC relayer packet events</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/gno-ibc-relayer-api" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card featured" data-id="gnoswap-labs/gnoswap" data-layer="apps-memba" data-category="partner" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoswap-labs/gnoswap</span><span class="badge">partner</span></div>
+  <p class="node-desc">Core smart contracts (realms) of GnoSwap</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoswap-labs/gnoswap" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoswap-labs/gnoswap-interface" data-layer="apps-memba" data-category="partner" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoswap-labs/gnoswap-interface</span><span class="badge">partner</span></div>
+  <p class="node-desc">Web interface for GnoSwap</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoswap-labs/gnoswap-interface" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="allinbits/gno-realms" data-layer="apps-memba" data-category="partner" tabindex="0">
+  <div class="node-head"><span class="node-title">allinbits/gno-realms</span><span class="badge">partner</span></div>
+  <p class="node-desc">partner public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/allinbits/gno-realms" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article></div>
+</section>
+<section class="layer-band" data-layer-band="wallets-sdk">
+  <h2><span>Wallets &amp; Developer SDKs</span><span class="count">13</span></h2>
+  <div class="node-grid"><article class="node-card featured" data-id="onbloc/adena-wallet" data-layer="wallets-sdk" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/adena-wallet</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">Adena is a friendly browser extension wallet for the Gno.land ecosystem.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/adena-wallet" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="onbloc/adena-wallet-sdk" data-layer="wallets-sdk" data-category="onbloc" tabindex="0">
+  <div class="node-head"><span class="node-title">onbloc/adena-wallet-sdk</span><span class="badge">onbloc</span></div>
+  <p class="node-desc">An SDK that provides TypeScript-based library to interact with the Adena Wallet and TM2 Wallets.</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/onbloc/adena-wallet-sdk" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/gnokey-mobile" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gnokey-mobile</span><span class="badge">core</span></div>
+  <p class="node-desc">core public repository (unavailable)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gnokey-mobile" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnopls" data-layer="wallets-sdk" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnopls</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">The Gno Language Server</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnopls" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gno-mcp" data-layer="wallets-sdk" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gno-mcp</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">MCP server + agent skill that puts your AI agent on gno.land</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gno-mcp" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/tlin" data-layer="wallets-sdk" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/tlin</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Advanced Linter for Gno</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/tlin" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/vscode-gno" data-layer="wallets-sdk" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/vscode-gno</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Visual Studio Code plugin for the Gno language</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/vscode-gno" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/gnonative" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gnonative</span><span class="badge">core</span></div>
+  <p class="node-desc">Develop for Gno using your app's native language</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gnonative" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/tm2-js-client" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/tm2-js-client</span><span class="badge">core</span></div>
+  <p class="node-desc">The Tendermint2 JS/TS client (SDK)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/tm2-js-client" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/gno-js-client" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gno-js-client</span><span class="badge">core</span></div>
+  <p class="node-desc">Gnoland JS / TS Client (SDK)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno-js-client" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/amino-ts" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/amino-ts</span><span class="badge">core</span></div>
+  <p class="node-desc">Amino binary and JSON encoding for TypeScript, byte-compatible with go-amino, with tm2 and gno.land types</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/amino-ts" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/gno-types" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/gno-types</span><span class="badge">core</span></div>
+  <p class="node-desc">core public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/gno-types" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/tm2-rpc" data-layer="wallets-sdk" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/tm2-rpc</span><span class="badge">core</span></div>
+  <p class="node-desc">core public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/tm2-rpc" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article></div>
+</section>
+<section class="layer-band" data-layer-band="validators">
+  <h2><span>Validators &amp; Operations</span><span class="count">8</span></h2>
+  <div class="node-grid"><article class="node-card featured" data-id="samouraiworld/gnomonitoring" data-layer="validators" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gnomonitoring</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Gno Monitoring</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gnomonitoring" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card featured" data-id="samouraiworld/gno-validator-tools" data-layer="validators" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gno-validator-tools</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Infrastructure-as-Code toolkit for deploying and operating Gnoland validator and sentry nodes</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gno-validator-tools" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card featured" data-id="samouraiworld/gno-node-supervisor" data-layer="validators" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/gno-node-supervisor</span><span class="badge">samourai</span></div>
+  <p class="node-desc">Runs a gno.land node across coordinated upgrades: gnosupervisor</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/gno-node-supervisor" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="samouraiworld/validator-diagnostics" data-layer="validators" data-category="samourai" tabindex="0">
+  <div class="node-head"><span class="node-title">samouraiworld/validator-diagnostics</span><span class="badge">samourai</span></div>
+  <p class="node-desc">samourai public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/samouraiworld/validator-diagnostics" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnoreplay" data-layer="validators" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnoreplay</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Replay gno.land mainnet's history against gno changes and report txs whose result would change</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnoreplay" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnockpit" data-layer="validators" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnockpit</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">gnoverse public repository (active)</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnockpit" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnoverse/gnops" data-layer="validators" data-category="gnoverse" tabindex="0">
+  <div class="node-head"><span class="node-title">gnoverse/gnops</span><span class="badge">gnoverse</span></div>
+  <p class="node-desc">Community-run hub for the Gno DevOps family</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnoverse/gnops" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article>
+<article class="node-card" data-id="gnolang/tx-indexer" data-layer="validators" data-category="core" tabindex="0">
+  <div class="node-head"><span class="node-title">gnolang/tx-indexer</span><span class="badge">core</span></div>
+  <p class="node-desc">A minimal Tendermint2 indexer capable of serving chain data</p>
+  
+  <div class="node-foot"><a class="src-link" href="https://github.com/gnolang/tx-indexer" target="_blank" rel="noopener noreferrer">Source ↗</a></div>
+</article></div>
+</section>
+  <section class="edges-band"><h2><span>Verified Architectural Relations</span><span class="count">21</span></h2><ul class="edge-list"><li class="edge-row" data-from="gno-examples" data-to="gnovm" data-layer="gno-core"><code>gno-examples</code> → <code>gnovm</code> <span class="edge-label">executes on GnoVM</span></li>
+<li class="edge-row" data-from="gnoland" data-to="gnovm" data-layer="gno-core"><code>gnoland</code> → <code>gnovm</code> <span class="edge-label">VM keeper + embedded stdlibs</span></li>
+<li class="edge-row" data-from="gnoland" data-to="tm2" data-layer="gno-core"><code>gnoland</code> → <code>tm2</code> <span class="edge-label">BFT consensus &amp; ABCI state</span></li>
+<li class="edge-row" data-from="gno-contribs" data-to="gnoland" data-layer="gno-core"><code>gno-contribs</code> → <code>gnoland</code> <span class="edge-label">gnokms / gnodev / tx-archive</span></li>
+<li class="edge-row" data-from="samouraiworld/gno-node-supervisor" data-to="gnoland" data-layer="validators"><code>samouraiworld/gno-node-supervisor</code> → <code>gnoland</code> <span class="edge-label">coordinated upgrades, heal &amp; restore</span></li>
+<li class="edge-row" data-from="samouraiworld/gno-validator-tools" data-to="samouraiworld/gno-node-supervisor" data-layer="validators"><code>samouraiworld/gno-validator-tools</code> → <code>samouraiworld/gno-node-supervisor</code> <span class="edge-label">Ansible Scaleway VLAN + gnokms role</span></li>
+<li class="edge-row" data-from="samouraiworld/gnomonitoring" data-to="gnoland" data-layer="validators"><code>samouraiworld/gnomonitoring</code> → <code>gnoland</code> <span class="edge-label">RPC / metrics / halt alerts</span></li>
+<li class="edge-row" data-from="samouraiworld/validator-diagnostics" data-to="gnoland" data-layer="validators"><code>samouraiworld/validator-diagnostics</code> → <code>gnoland</code> <span class="edge-label">validator node diagnostics &amp; log scan</span></li>
+<li class="edge-row" data-from="gnolang/tx-indexer" data-to="gnoland" data-layer="validators"><code>gnolang/tx-indexer</code> → <code>gnoland</code> <span class="edge-label">indexes TM2 blocks &amp; tx GraphQL</span></li>
+<li class="edge-row" data-from="gnoverse/gnoreplay" data-to="gnoland" data-layer="validators"><code>gnoverse/gnoreplay</code> → <code>gnoland</code> <span class="edge-label">replays mainnet history against VM</span></li>
+<li class="edge-row" data-from="onbloc/adena-wallet" data-to="gnolang/gno-js-client" data-layer="wallets-sdk"><code>onbloc/adena-wallet</code> → <code>gnolang/gno-js-client</code> <span class="edge-label">TM2 / Gno client SDK v4</span></li>
+<li class="edge-row" data-from="gnolang/gno-js-client" data-to="gnoland" data-layer="wallets-sdk"><code>gnolang/gno-js-client</code> → <code>gnoland</code> <span class="edge-label">RPC broadcast &amp; vm/qfile queries</span></li>
+<li class="edge-row" data-from="gnoverse/gnopls" data-to="gnovm" data-layer="wallets-sdk"><code>gnoverse/gnopls</code> → <code>gnovm</code> <span class="edge-label">Gno language server &amp; diagnostics</span></li>
+<li class="edge-row" data-from="gnoverse/gno-mcp" data-to="gnoland" data-layer="wallets-sdk"><code>gnoverse/gno-mcp</code> → <code>gnoland</code> <span class="edge-label">MCP server for on-chain reads</span></li>
+<li class="edge-row" data-from="samouraiworld/memba" data-to="gnoland" data-layer="apps-memba"><code>samouraiworld/memba</code> → <code>gnoland</code> <span class="edge-label">RPC failover, canonical multisig &amp; realms</span></li>
+<li class="edge-row" data-from="samouraiworld/memba" data-to="onbloc/adena-wallet" data-layer="apps-memba"><code>samouraiworld/memba</code> → <code>onbloc/adena-wallet</code> <span class="edge-label">wallet signing &amp; OS sessions</span></li>
+<li class="edge-row" data-from="samouraiworld/memba" data-to="samouraiworld/gnomonitoring" data-layer="apps-memba"><code>samouraiworld/memba</code> → <code>samouraiworld/gnomonitoring</code> <span class="edge-label">validator alerts &amp; realm usage</span></li>
+<li class="edge-row" data-from="samouraiworld/memba" data-to="samouraiworld/gnolove" data-layer="apps-memba"><code>samouraiworld/memba</code> → <code>samouraiworld/gnolove</code> <span class="edge-label">Dev Report public catalogue</span></li>
+<li class="edge-row" data-from="samouraiworld/memba" data-to="samouraiworld/gnodaokit" data-layer="apps-memba"><code>samouraiworld/memba</code> → <code>samouraiworld/gnodaokit</code> <span class="edge-label">DAO realm templates</span></li>
+<li class="edge-row" data-from="onbloc/gnoscan" data-to="gnolang/tx-indexer" data-layer="apps-memba"><code>onbloc/gnoscan</code> → <code>gnolang/tx-indexer</code> <span class="edge-label">blockchain explorer queries</span></li>
+<li class="edge-row" data-from="gnoswap-labs/gnoswap" data-to="gnovm" data-layer="apps-memba"><code>gnoswap-labs/gnoswap</code> → <code>gnovm</code> <span class="edge-label">DEX liquidity &amp; router realms</span></li></ul></section>
+  <section class="edges-band" aria-label="Community dApps published on-chain">
+  <h2><span>Community dApps (On-Chain · External · Unaudited)</span><span class="count">7</span></h2>
+  <ul class="edge-list"><li class="edge-row"><strong>Boards</strong> <span class="badge">Community · Mainnet</span> <code>gno.land/r/gnoland/boards2/v0</code> <a class="src-link" href="https://gno.land/r/gnoland/boards2/v0" target="_blank" rel="noopener noreferrer">App ↗</a></li>
+<li class="edge-row"><strong>Gno.land Blog</strong> <span class="badge">Community · Mainnet</span> <code>gno.land/r/gnoland/blog</code> <a class="src-link" href="https://gno.land/r/gnoland/blog" target="_blank" rel="noopener noreferrer">App ↗</a></li>
+<li class="edge-row"><strong>Gnops Valopers</strong> <span class="badge">Validators · Mainnet</span> <code>gno.land/r/gnops/valopers</code> <a class="src-link" href="https://gno.land/r/gnops/valopers" target="_blank" rel="noopener noreferrer">App ↗</a></li>
+<li class="edge-row"><strong>gnofly</strong> <span class="badge">Games · Mainnet</span> <code>gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0</code> <a class="src-link" href="https://gnofly.xyz/" target="_blank" rel="noopener noreferrer">App ↗</a> <a class="src-link" href="https://gno.land/r/g1t2kg2vtr3fukg43eujkn6x53gfdyakhngt4sfd/gnofly/game/v0" target="_blank" rel="noopener noreferrer">Realm ↗</a></li>
+<li class="edge-row"><strong>Kourt</strong> <span class="badge">Community · Mainnet</span> <code>gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt</code> <a class="src-link" href="https://kourt.xyz/" target="_blank" rel="noopener noreferrer">App ↗</a> <a class="src-link" href="https://gno.land/r/g1ecsuj0q572jr0dhu29q9njtnmw03hyu7tyyvv6/kourt" target="_blank" rel="noopener noreferrer">Realm ↗</a></li>
+<li class="edge-row"><strong>Bubble Rumble</strong> <span class="badge">Games · Mainnet</span> <code>gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5</code> <a class="src-link" href="https://bubblerumble.net/" target="_blank" rel="noopener noreferrer">App ↗</a> <a class="src-link" href="https://gno.land/r/g1leu8d2vsplhehcfkjg50mwgdpxdkt8tztu95wr/bubblerumble5" target="_blank" rel="noopener noreferrer">Realm ↗</a></li>
+<li class="edge-row"><strong>Gnogolf</strong> <span class="badge">Games · Onyx</span> <code>onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2</code> <a class="src-link" href="https://gnogolf.xyz/" target="_blank" rel="noopener noreferrer">App ↗</a> <a class="src-link" href="https://onyx.testnets.gno.land/r/nym-alexiscolin000/gnogolf/golf/v2" target="_blank" rel="noopener noreferrer">Realm ↗</a></li></ul>
+</section>
+  </main>
+  <aside class="inspector" aria-label="Component inspector">
+    <h2><span>Inspector</span><span id="inspector-layer" class="count">Overview</span></h2>
+    <h3 id="inspector-title" class="inspector-title">Select any component</h3>
+    <p id="inspector-desc" class="inspector-desc">Click any node to inspect its verified connections, layer, and upstream source repository.</p>
+    <a id="inspector-link" class="src-link" href="https://github.com/gnolang/gno" target="_blank" rel="noopener noreferrer" hidden="">Open repository source ↗</a>
+    <ul id="inspector-relations" class="edge-list"></ul>
+  </aside>
+</div>
+</div>
+<script src="./ecosystem-map.js" defer></script>
+</body>
+</html>

@@ -289,6 +289,11 @@ export function MenuBar(p: MenuBarProps) {
             {p.front && <button type="button" className="os-mb" {...mb("app")}>{p.front.app ? OS_APPS.find((a) => a.id === p.front?.app)?.name : p.front.title}</button>}
             <button type="button" className="os-mb" {...mb("window")}>Window</button>
             <span className="os-sp" />
+            {!onEvm && (
+                <button type="button" className="os-mb os-eco-launch" aria-label="Gno Ecosystem map" onClick={run(() => p.openApp("ecosystem"))}>
+                    <Icon name="eco" /><span>Ecosystem</span>
+                </button>
+            )}
             <button type="button" className="os-mb os-radio-launch" aria-label="Show Radio" onClick={run(() => p.openApp("radio"))}><Icon name="radio" /><span>Radio</span></button>
             <div className="os-net-wrap">
                 <button type="button" className={`os-mb os-net${net.isTestnet ? " os-test" : ""}`} aria-label={`Network: ${networkName(net)}`} {...mb("net")}>
