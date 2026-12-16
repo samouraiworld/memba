@@ -239,5 +239,7 @@ describe('Sentry standalone span privacy boundary', () => {
         expect(redactSentryEvent({ request: { url: nested } }).request?.url)
             .toBe('https://memba.club/x?next=%2Fos%2Fsettings%23state%3D[REDACTED]%26session_state%3D[REDACTED]%26code%3D[REDACTED]%26tab%3D2')
         expect(redactSentryEvent({ request: { url: 'https://memba.club/x?r=%3Fcode%3Dgh-1' } }).request?.url).toBe('https://memba.club/x?r=%3Fcode%3D[REDACTED]')
+        expect(redactSentryEvent({ request: { url: 'https://memba.club/x?next=%252Falerts%2523state%253Ds%2526code%253Dc%2526tab%253D2' } }).request?.url)
+            .toBe('https://memba.club/x?next=%252Falerts%2523state%253D[REDACTED]%2526code%253D[REDACTED]%2526tab%253D2')
     })
 })
