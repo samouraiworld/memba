@@ -296,6 +296,10 @@ way back:
 * Keep gnomonitoring accepting Clerk tokens: `clerk_secret_key` set and
   `keycloak_clerk_fallback: true`.
 
+The service worker asks before it updates (`registerType: 'prompt'`): a visitor who has not
+accepted the update keeps running the previous build, Clerk included, from its cache. Keep the
+gnomonitoring Clerk fallback for as long as such visitors matter, not only for the 7 days.
+
 To roll back, publish that deploy (4.2). It is the old build, with its own CSP and settings
 built in, so nothing is rebuilt. Users signed in with a Samourai account sign in again with
 Clerk. Once the 7 days have passed without a rollback, remove `VITE_CLERK_PUBLISHABLE_KEY`;

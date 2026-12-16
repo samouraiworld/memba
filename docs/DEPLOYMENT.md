@@ -100,8 +100,13 @@ VITE_KEYCLOAK_CLIENT_ID = memba-web
 > and fails the build on a non-https URL; Vite rewrites `index.html`. No page may be framed
 > (`X-Frame-Options: DENY`, `frame-ancestors 'none'`) except `/silent-check-sso.html`, which Memba
 > itself frames for the silent sign-in check: the edge function of the same name gives it
-> `SAMEORIGIN` and `frame-ancestors 'self'`. gnomonitoring checks the tokens; the Memba backend
-> holds no secret.
+> `SAMEORIGIN` and `frame-ancestors 'self'`. The page is never precached by the service worker.
+> Edge functions must stay on: without them (Netlify Split Testing turns them off) the silent
+> check is refused and returning members look signed out until they click "Sign in". After a
+> deploy, `curl -sI https://<site>/silent-check-sso.html` must show `X-Frame-Options: SAMEORIGIN`
+> and `curl -sI https://<site>/` `DENY`; the build log shows "Keycloak origin in the CSP: …".
+> Set all three `VITE_KEYCLOAK_*` or none, in the Netlify UI rather than in `.env` files: either
+> mistake fails the build. gnomonitoring checks the tokens; the Memba backend holds no secret.
 
 ### Backend — Fly.io
 
