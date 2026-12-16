@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import Keycloak from "keycloak-js"
-import { loadKeycloak, SIGNED_OUT_KEY, toUser } from "./loadKeycloak"
+import { loadKeycloak, MESSAGE_TIMEOUT_MS, SIGNED_OUT_KEY, toUser } from "./loadKeycloak"
+import { LOAD_TIMEOUT_MS } from "./AccountProvider"
 
 /** One fake keycloak-js instance, reset before each test. */
 const kc = vi.hoisted(() => ({
@@ -45,8 +46,10 @@ describe("loadKeycloak", () => {
     it("creates the client from the build settings and checks SSO silently, with PKCE and no login iframe", async () => {
         await loadKeycloak(SETTINGS)
         expect(Keycloak).toHaveBeenCalledWith(SETTINGS)
-        expect(kc.init).toHaveBeenCalledWith({ onLoad: "check-sso", pkceMethod: "S256", checkLoginIframe: false,
+        expect(kc.init).toHaveBeenCalledWith({ onLoad: "check-sso", pkceMethod: "S256", checkLoginIframe: false, messageReceiveTimeout: MESSAGE_TIMEOUT_MS,
             silentCheckSsoRedirectUri: `${window.location.origin}/silent-check-sso.html`, silentCheckSsoFallback: false })
+        // keycloak-js settles before the provider gives up, so no late client finishes a sign-in unseen.
+        expect(MESSAGE_TIMEOUT_MS).toBeLessThan(LOAD_TIMEOUT_MS)
     })
 
     it("maps the token to the account user: sub, email and name", () => {
@@ -120,7 +123,7 @@ describe("loadKeycloak", () => {
     it("finishes a sign-in return at once, without the silent check during which the app could drop it", async () => {
         history.replaceState(null, "", "/os/settings#state=s1&session_state=x&code=c1")
         await loadKeycloak(SETTINGS)
-        expect(kc.init).toHaveBeenCalledWith({ pkceMethod: "S256", checkLoginIframe: false })
+        expect(kc.init).toHaveBeenCalledWith({ pkceMethod: "S256", checkLoginIframe: false, messageReceiveTimeout: MESSAGE_TIMEOUT_MS })
     })
 
     it("keeps the polyfill's promises of the class it is called on", async () => {

@@ -24,6 +24,10 @@ export const TOKEN_MIN_VALIDITY_S = 30
 export const SILENT_CHECK_SSO_PATH = "/silent-check-sso.html"
 /** Written on sign-out so that every other open tab drops its tokens too. */
 export const SIGNED_OUT_KEY = "memba_account_signed_out"
+/** keycloak-js gives up on its hidden iframes (third-party cookie check)
+ *  after this, well before AccountProvider's LOAD_TIMEOUT_MS, so a slow
+ *  sign-in host fails inside the client and leaves no late client behind. */
+export const MESSAGE_TIMEOUT_MS = 5_000
 
 /** The part of the account client Memba uses. */
 export interface AccountClient {
@@ -79,11 +83,12 @@ export async function loadKeycloak(settings: KeycloakSettings): Promise<AccountC
     // once. The silent check would first wait for a round trip to the sign-in
     // host, during which the app may rewrite the URL and drop the fragment.
     await kc.init(hasAuthCallback(window.location.hash)
-        ? { pkceMethod: "S256", checkLoginIframe: false }
+        ? { pkceMethod: "S256", checkLoginIframe: false, messageReceiveTimeout: MESSAGE_TIMEOUT_MS }
         : {
             onLoad: "check-sso",
             pkceMethod: "S256",
             checkLoginIframe: false,
+            messageReceiveTimeout: MESSAGE_TIMEOUT_MS,
             silentCheckSsoRedirectUri: window.location.origin + SILENT_CHECK_SSO_PATH,
             // No fallback to a full-page redirect when third-party cookies are
             // blocked: the user just looks signed out until they click "Sign in".
