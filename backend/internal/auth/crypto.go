@@ -63,6 +63,9 @@ func decodeTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s
 // already exchanged for a session: a replayed login.
 var ErrChallengeUsed = errors.New("challenge already used")
 
+// ErrLoginNoChain: the client sent no chain_id and the server has no default.
+var ErrLoginNoChain = errors.New("login has no chain id")
+
 // ConsumeNonceFunc marks a login challenge nonce used, until expiresAt (the
 // challenge expiry). It reports false when the nonce was already used. The
 // store decides atomically, so of two concurrent submissions of one signed
@@ -381,7 +384,7 @@ func MakeToken(
 		effectiveChainID = defaultChainID
 		if effectiveChainID == "" {
 			slog.Warn("auth: login refused — no chain_id from the client and no server default (set GNO_CHAIN_ID)")
-			return nil, errors.New("login has no chain id")
+			return nil, ErrLoginNoChain
 		}
 		slog.Info("auth: using server default chain_id", "chain_id", effectiveChainID)
 	}

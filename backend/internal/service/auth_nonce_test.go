@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -91,10 +92,10 @@ func getToken(svc *MultisigService, req *membav1.GetTokenRequest) (*membav1.Toke
 	return res.Msg.GetAuthToken(), nil
 }
 
-func wantUnauthenticated(t *testing.T, err error, what string) {
+func wantReplayDenied(t *testing.T, err error, what string) {
 	t.Helper()
-	if connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Fatalf("%s: want unauthenticated, got %v", what, err)
+	if connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("%s: want permission denied, got %v", what, err)
 	}
 	if ce := new(connect.Error); err != nil && asConnect(err, &ce) && ce.Message() != "" {
 		t.Fatalf("%s: denial must be message-less, got %q", what, ce.Message())
@@ -126,7 +127,7 @@ func TestGetToken_ReplayRefusedAcrossRestart(t *testing.T) {
 		t.Fatalf("token chain = %q, want %q", tok.GetChainId(), loginTestChain)
 	}
 	_, err = getToken(svc, req)
-	wantUnauthenticated(t, err, "replay on the same server")
+	wantReplayDenied(t, err, "replay on the same server")
 
 	// The row lives until the challenge expires.
 	var expiresAt int64
@@ -145,7 +146,7 @@ func TestGetToken_ReplayRefusedAcrossRestart(t *testing.T) {
 	second := openLoginDB(t, path)
 	t.Cleanup(func() { _ = second.Close() })
 	_, err = getToken(loginService(second), req)
-	wantUnauthenticated(t, err, "replay after a restart")
+	wantReplayDenied(t, err, "replay after a restart")
 }
 
 // Concurrent submissions of one signed challenge yield exactly one session.
@@ -176,7 +177,7 @@ func TestGetToken_ConcurrentDoubleSubmitOneSession(t *testing.T) {
 		switch {
 		case err == nil:
 			sessions++
-		case connect.CodeOf(err) != connect.CodeUnauthenticated:
+		case connect.CodeOf(err) != connect.CodePermissionDenied:
 			t.Fatalf("a losing submission must be a replay denial, got %v", err)
 		}
 	}
@@ -211,7 +212,8 @@ func TestGetToken_InvalidSignatureKeepsNonce(t *testing.T) {
 func TestPruneLoginNonces(t *testing.T) {
 	h := setup(t)
 	now := time.Now().Unix()
-	for nonce, exp := range map[string]int64{"old": now - 60, "live": now + 300} {
+	// "grace" expired 60s ago: kept one challenge lifetime past expiry.
+	for nonce, exp := range map[string]int64{"old": now - 3600, "grace": now - 60, "live": now + 300} {
 		if _, err := h.db.Exec(`INSERT INTO adena_used_nonces (nonce, expires_at) VALUES (?, ?)`, nonce, exp); err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +232,8 @@ func TestPruneLoginNonces(t *testing.T) {
 		_ = rows.Scan(&n)
 		left = append(left, n)
 	}
-	if len(left) != 1 || left[0] != "live" {
-		t.Fatalf("after pruning: %v, want [live]", left)
+	slices.Sort(left)
+	if !slices.Equal(left, []string{"grace", "live"}) {
+		t.Fatalf("after pruning: %v, want [grace live]", left)
 	}
 }

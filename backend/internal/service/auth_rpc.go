@@ -88,7 +88,11 @@ func (s *MultisigService) consumeLoginNonce(ctx context.Context) auth.ConsumeNon
 // PruneLoginNonces deletes used-nonce rows whose challenge has expired, so
 // can no longer be presented. Safe to call at any time.
 func (s *MultisigService) PruneLoginNonces(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM adena_used_nonces WHERE expires_at < ?`, time.Now().Unix())
+	// Keep each row one challenge lifetime past its expiry, so a request that
+	// validated the challenge just before it expired cannot race the prune
+	// and find its nonce gone.
+	cutoff := time.Now().Add(-auth.DefaultChallengeDuration).Unix()
+	_, err := s.db.ExecContext(ctx, `DELETE FROM adena_used_nonces WHERE expires_at < ?`, cutoff)
 	return err
 }
 
@@ -101,9 +105,11 @@ func (s *MultisigService) PruneLoginNonces(ctx context.Context) error {
 // strict/lenient opt-in hint stays in server logs only).
 func tokenDenied(err error) *connect.Error {
 	// A replayed challenge: the signed login was already exchanged for a
-	// session. Unauthenticated, message-less, like any other denial.
+	// session. PermissionDenied and message-less, like any other denial:
+	// the frontend logs the user out on Unauthenticated, so a double submit
+	// must not end the session the first submit just opened.
 	if errors.Is(err, auth.ErrChallengeUsed) {
-		return connect.NewError(connect.CodeUnauthenticated, nil)
+		return connect.NewError(connect.CodePermissionDenied, nil)
 	}
 	if err != nil && strings.Contains(err.Error(), auth.SessionRejectCode) {
 		return connect.NewError(connect.CodePermissionDenied, errors.New(auth.SessionRejectCode))

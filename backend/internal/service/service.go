@@ -159,7 +159,7 @@ func NewMultisigService(db *sql.DB) (*MultisigService, error) {
 
 	chainID := os.Getenv("GNO_CHAIN_ID")
 	if chainID == "" {
-		slog.Warn("GNO_CHAIN_ID not set — auth tokens will be issued in legacy chainless mode (24h grace, then required)")
+		slog.Warn("GNO_CHAIN_ID not set — a login whose client sends no chain_id will be refused")
 	}
 
 	loginDomains, err := auth.ParseLoginDomains(os.Getenv(auth.LoginDomainsEnv))
@@ -331,7 +331,7 @@ func (s *MultisigService) ValidateRESTTokenAddress(tokenJSON string) (string, er
 }
 
 // ValidateRESTTokenIdentity is ValidateRESTTokenAddress that also returns the
-// chain the token was issued for ("" for a legacy token that names none) — for
+// chain the token was issued for (ValidateToken refuses a token that names none) — for
 // an endpoint that serves one chain only. Validation accepts every chain in
 // acceptedChainIDs; narrowing to one is the caller's.
 func (s *MultisigService) ValidateRESTTokenIdentity(tokenJSON string) (addr, chainID string, err error) {

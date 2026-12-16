@@ -146,7 +146,7 @@ Client                          Server
 > sign doc that is never broadcast (`backend/internal/auth/login_challenge.go`). The memo
 > names the site domain so the wallet prompt shows where the user signs in. A challenge
 > gives one session: a second `GetToken` with the same signed challenge, also after a
-> restart, is refused with `Unauthenticated`. A token must carry a `chain_id`; one without
+> restart, is refused with a message-less `PermissionDenied`. A token must carry a `chain_id`; one without
 > is refused. In production the server refuses to start while `MEMBA_ALLOW_UNSIGNED_AUTH`
 > is on or `ED25519_SEED` is missing.
 

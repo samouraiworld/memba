@@ -98,7 +98,7 @@
 
 **`MEMBA_ALLOW_UNSIGNED_AUTH` (A2 empty-signature policy).** Enforcement is the only production posture: on Fly the backend refuses to start when the variable is `1` / `true`, so there is no emergency re-open in production any more. If legitimate users cannot log in, roll back the frontend or backend change that broke signing; never set this variable on Fly (the deploy would not start). Verify after any auth change: a fresh login with a real signature succeeds and `auth_login` shows `result=signed`.
 
-**Gno login challenges are single-use.** Each accepted login records its challenge nonce in `adena_used_nonces` (pruned hourly once the 5-minute challenge has expired). A second submission of the same signed challenge, also after a restart, gets `Unauthenticated` and logs `auth_login result=replay`. A refused signature does not use the nonce.
+**Gno login challenges are single-use.** Each accepted login records its challenge nonce in `adena_used_nonces` (pruned hourly, kept 5 minutes past the 5-minute challenge expiry). A second submission of the same signed challenge, also after a restart, gets a message-less `PermissionDenied` (not `Unauthenticated`, which would sign the browser out) and logs `auth_login result=replay`. A refused signature does not use the nonce.
 
 **`MEMBA_ENFORCE_MULTISIG_SIG_VERIFY` → `1` (A3 enforce flip).** The verifier reconstructs each member's sign-bytes from the stored tx columns and rejects signatures that don't verify. Enforcing while the reconstruction diverges from what Adena actually signs would reject EVERY member signature (multisig bricked), so the flip is gated on two readouts that both come from **real signatures**:
 

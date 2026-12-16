@@ -149,8 +149,8 @@ func TestMakeToken_NoChainRefused(t *testing.T) {
 	t.Setenv(AllowUnsignedAuthEnv, "1")
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "")
-	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("")); err == nil {
-		t.Fatal("a login with no chain from the client and no server default must be refused")
+	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("")); !errors.Is(err, ErrLoginNoChain) {
+		t.Fatalf("a login with no chain from the client and no server default must be refused for that reason, got %v", err)
 	}
 }
 
