@@ -664,6 +664,41 @@ func TestExpiredRequest(t *testing.T) {
 	redirectParams(t, h.complete(s, w.signPayload(t, testChain, s.payload)))
 }
 
+// A store failure in complete is a server_error, never invalid_proof (which
+// tells the user to update Adena), and spends nothing: the payload nonce is
+// consumed in the transaction that issues the code, so the same signature
+// completes once the store is back.
+func TestCompleteStoreFailures(t *testing.T) {
+	for name, table := range map[string]string{"nonce store": "adena_used_nonces", "code store": "idp_codes"} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t, testConfig(t), nil)
+			w := newWallet(t)
+			s := h.start(w, true)
+			proof := w.signPayload(t, testChain, s.payload)
+			if _, err := h.db.Exec(`CREATE TRIGGER fail_store BEFORE INSERT ON ` + table + ` BEGIN SELECT RAISE(FAIL, 'disk I/O error'); END`); err != nil {
+				t.Fatal(err)
+			}
+			if r := h.complete(s, proof); r.Code != http.StatusInternalServerError || oauthErrorOf(t, r) != errServer {
+				t.Fatalf("complete with a failing %s: %d %s", table, r.Code, r.Body)
+			}
+			if h.count(`SELECT COUNT(*) FROM adena_used_nonces`)+h.count(`SELECT COUNT(*) FROM idp_codes`)+h.count(`SELECT COUNT(*) FROM idp_pending_sessions`) != 0 ||
+				h.count(`SELECT COUNT(*) FROM idp_auth_requests WHERE id = ? AND status = 'started'`, s.id) != 1 {
+				t.Fatal("a failed complete spent the nonce or changed the attempt")
+			}
+			if _, err := h.db.Exec(`DROP TRIGGER fail_store`); err != nil {
+				t.Fatal(err)
+			}
+			params := redirectParams(t, h.complete(s, proof))
+			if params.Get("code") == "" || h.count(`SELECT COUNT(*) FROM adena_used_nonces`) != 1 {
+				t.Fatalf("retry after the store is back: %v", params)
+			}
+			if r := h.complete(s, proof); oauthErrorOf(t, r) != errRequestFinished {
+				t.Fatalf("replay: %d %s", r.Code, r.Body)
+			}
+		})
+	}
+}
+
 // start is unauthenticated and stores up to ~9 KB per attempt: it deletes
 // expired attempts (past CancelGrace) and codes itself, a bounded batch at a
 // time, and refuses new attempts once maxAuthRequests are stored.

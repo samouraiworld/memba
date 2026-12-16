@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -77,8 +78,24 @@ var errLoginNonceStore = errors.New("login nonce store")
 // adena_used_nonces. The primary key decides: of two submissions of the same
 // signed challenge, concurrent or after a restart, exactly one inserts the row.
 func (s *MultisigService) consumeLoginNonce(ctx context.Context) auth.ConsumeNonceFunc {
+	return consumeLoginNonceOn(ctx, s.db)
+}
+
+// ConsumeLoginNonceTx is the same used-nonce store, written in tx: the IdP
+// consumes a payload nonce in the transaction that issues its code, so that a
+// failed issue leaves the nonce usable.
+func ConsumeLoginNonceTx(ctx context.Context, tx *sql.Tx) auth.ConsumeNonceFunc {
+	return consumeLoginNonceOn(ctx, tx)
+}
+
+// nonceExecer is a *sql.DB or a *sql.Tx.
+type nonceExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func consumeLoginNonceOn(ctx context.Context, db nonceExecer) auth.ConsumeNonceFunc {
 	return func(nonce []byte, expiresAt time.Time) (bool, error) {
-		res, err := s.db.ExecContext(ctx,
+		res, err := db.ExecContext(ctx,
 			`INSERT INTO adena_used_nonces (nonce, expires_at) VALUES (?, ?) ON CONFLICT(nonce) DO NOTHING`,
 			base64.StdEncoding.EncodeToString(nonce), expiresAt.Unix())
 		if err != nil {

@@ -310,9 +310,10 @@ type redirectResponse struct {
 	RedirectURI string `json:"redirect_uri"`
 }
 
-// complete checks the wallet's sign-data proof of the attempt's payload,
-// consumes its nonce, and issues the authorization code (plus the pending
-// memba session when the payload's scopes hold memba-session).
+// complete checks the wallet's sign-data proof of the attempt's payload and,
+// in one transaction, consumes its nonce and issues the authorization code
+// (plus the pending memba session when the payload's scopes hold
+// memba-session).
 func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 	if !s.allowIP(r, PageBucket) {
 		writeError(w, http.StatusTooManyRequests, "rate_limited")
@@ -342,20 +343,17 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, errServer)
 		return
 	}
-	_, err = auth.VerifyWalletProof(auth.WalletProof{
+	expiresAt := time.Unix(a.ExpiresAt, 0)
+	_, err = auth.CheckWalletProof(auth.WalletProof{
 		PubKey:          proof.PubKey,
 		Signature:       proof.Signature,
 		ExpectedAddress: a.Address,
 		ChainID:         a.ChainID,
 		Nonce:           nonce,
-		NonceExpiresAt:  time.Unix(a.ExpiresAt, 0),
+		NonceExpiresAt:  expiresAt,
 		Document:        auth.SignDataDocument{Origin: s.cfg.Issuer, Purpose: Purpose, Data: a.Payload, Signed: proof.Signed},
 	}, s.deps.WalletPolicy(r.Context()))
-	switch {
-	case errors.Is(err, auth.ErrChallengeUsed):
-		writeError(w, http.StatusBadRequest, errRequestFinished)
-		return
-	case err != nil:
+	if err != nil {
 		slog.Info("idp: proof refused", "request", a.ID, "error", err.Error())
 		writeError(w, http.StatusBadRequest, errInvalidProof)
 		return
@@ -366,8 +364,8 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, errServer)
 		return
 	}
-	if err := s.issueCode(r, a, codeValue, now); err != nil {
-		if errors.Is(err, errNotStarted) {
+	if err := s.issueCode(r, a, codeValue, nonce, expiresAt, now); err != nil {
+		if errors.Is(err, errNotStarted) || errors.Is(err, auth.ErrChallengeUsed) {
 			writeError(w, http.StatusBadRequest, errRequestFinished)
 			return
 		}
@@ -380,9 +378,10 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 
 var errNotStarted = errors.New("auth request is no longer started")
 
-// issueCode marks the attempt signed and stores its code (and the pending
-// memba session) in one transaction.
-func (s *Server) issueCode(r *http.Request, a authRequest, code string, now time.Time) error {
+// issueCode marks the attempt signed, consumes its payload nonce and stores
+// its code (and the pending memba session) in one transaction: a failure
+// spends nothing, a used nonce gives auth.ErrChallengeUsed.
+func (s *Server) issueCode(r *http.Request, a authRequest, code string, nonce []byte, nonceExpiresAt, now time.Time) error {
 	tx, err := s.deps.DB.BeginTx(r.Context(), nil)
 	if err != nil {
 		return err
@@ -397,6 +396,11 @@ func (s *Server) issueCode(r *http.Request, a authRequest, code string, now time
 		return err
 	} else if n != 1 {
 		return errNotStarted
+	}
+	if fresh, err := s.deps.ConsumeNonceTx(r.Context(), tx)(nonce, nonceExpiresAt); err != nil {
+		return err
+	} else if !fresh {
+		return auth.ErrChallengeUsed
 	}
 	if _, err := tx.ExecContext(r.Context(), `INSERT INTO idp_codes
 		(code_hash, request_id, client_id, redirect_uri, code_challenge, oidc_nonce, sub, address, chain_id, auth_time, expires_at)

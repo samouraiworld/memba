@@ -107,7 +107,7 @@ func newHarness(t *testing.T, cfg Config, limiter *ratelimit.Limiter) *harness {
 		t.Fatal(err)
 	}
 	clock := &testClock{t: time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)}
-	srv, err := New(cfg, Deps{DB: database, WalletPolicy: svc.WalletLoginPolicy, Limiter: limiter, Now: clock.now})
+	srv, err := New(cfg, Deps{DB: database, WalletPolicy: svc.WalletLoginPolicy, ConsumeNonceTx: service.ConsumeLoginNonceTx, Limiter: limiter, Now: clock.now})
 	if err != nil {
 		t.Fatal(err)
 	}

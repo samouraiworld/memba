@@ -71,6 +71,10 @@ type Deps struct {
 	// accepted chains and the adena_used_nonces store
 	// (service.MultisigService.WalletLoginPolicy).
 	WalletPolicy func(ctx context.Context) auth.LoginPolicy
+	// ConsumeNonceTx is the same used-nonce store, written in tx: complete
+	// consumes the payload nonce in the transaction that issues the code
+	// (service.ConsumeLoginNonceTx).
+	ConsumeNonceTx func(ctx context.Context, tx *sql.Tx) auth.ConsumeNonceFunc
 	// Limiter may be nil (no limits, tests).
 	Limiter    *ratelimit.Limiter
 	TrustProxy bool
@@ -96,8 +100,8 @@ func New(cfg Config, deps Deps) (*Server, error) {
 	if !cfg.Enabled() || cfg.SigningKey == nil || len(cfg.Clients) == 0 || len(cfg.SubjectSecret) < minSubjectSecret {
 		return nil, errors.New("idp: incomplete configuration")
 	}
-	if deps.DB == nil || deps.WalletPolicy == nil {
-		return nil, errors.New("idp: database and wallet policy are required")
+	if deps.DB == nil || deps.WalletPolicy == nil || deps.ConsumeNonceTx == nil {
+		return nil, errors.New("idp: database, wallet policy and nonce store are required")
 	}
 	policy := deps.WalletPolicy(context.Background())
 	if !policy.HasAcceptedChains() {

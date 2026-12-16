@@ -16,6 +16,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/samouraiworld/memba/backend/internal/auth"
 	"github.com/samouraiworld/memba/backend/internal/ratelimit"
+	"github.com/samouraiworld/memba/backend/internal/service"
 )
 
 func clientsJSON(t *testing.T, redirect string) string {
@@ -222,7 +223,7 @@ func TestNewRequiresAcceptedChains(t *testing.T) {
 	deps := func(chains ...string) Deps {
 		return Deps{DB: database, WalletPolicy: func(context.Context) auth.LoginPolicy {
 			return auth.LoginPolicy{AcceptedChainIDs: chains, ConsumeNonce: func([]byte, time.Time) (bool, error) { return true, nil }}
-		}}
+		}, ConsumeNonceTx: service.ConsumeLoginNonceTx}
 	}
 	for _, chains := range [][]string{nil, {""}, {"eip155:1"}, {"bad\nchain"}} {
 		if _, err := New(cfg, deps(chains...)); err == nil {

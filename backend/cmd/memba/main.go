@@ -393,10 +393,11 @@ func main() {
 	var idpServer *idp.Server
 	if idpConfig.Enabled() {
 		idpServer, err = idp.New(idpConfig, idp.Deps{
-			DB:           database,
-			WalletPolicy: svc.WalletLoginPolicy,
-			Limiter:      limiter,
-			TrustProxy:   trustProxy,
+			DB:             database,
+			WalletPolicy:   svc.WalletLoginPolicy,
+			ConsumeNonceTx: service.ConsumeLoginNonceTx,
+			Limiter:        limiter,
+			TrustProxy:     trustProxy,
 		})
 		if err != nil {
 			slog.Error("IdP configuration error", "error", err)

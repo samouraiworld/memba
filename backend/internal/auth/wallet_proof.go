@@ -189,6 +189,13 @@ func VerifyWalletProof(p WalletProof, policy LoginPolicy) (WalletIdentity, error
 	return id, nil
 }
 
+// CheckWalletProof is VerifyWalletProof without consuming the nonce: for a
+// caller that consumes p.Nonce itself, in the transaction that acts on the
+// login, so that a failure of that transaction leaves the nonce usable.
+func CheckWalletProof(p WalletProof, policy LoginPolicy) (WalletIdentity, error) {
+	return checkWalletSignature(p, policy)
+}
+
 // checkWalletSignature is VerifyWalletProof without the nonce.
 func checkWalletSignature(p WalletProof, policy LoginPolicy) (WalletIdentity, error) {
 	if policy.ConsumeNonce == nil {

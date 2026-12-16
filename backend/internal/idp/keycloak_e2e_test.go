@@ -57,9 +57,9 @@ const (
 	// keycloakE2EImage is Keycloak 26.8.2, pinned by its multi-arch index digest.
 	keycloakE2EImage = "quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406"
 
-	e2eRealm         = "samourai-app"
-	e2eClientID      = "memba-web"
-	e2eClientHost    = "memba.e2e.invalid"
+	e2eRealm          = "samourai-app"
+	e2eClientID       = "memba-web"
+	e2eClientHost     = "memba.e2e.invalid"
 	e2eClientRedirect = "https://" + e2eClientHost + "/auth/callback"
 	// e2eBrokerClientID and e2eBrokerSecret are the realm's credentials at the
 	// IdP (testdata realm). Fake, test-only.
@@ -315,7 +315,7 @@ func newE2E(t *testing.T) *e2e {
 		KeycloakIssuer:   e.realmURL,
 		KeycloakClientID: e2eClientID,
 	}
-	e.srv, err = New(cfg, Deps{DB: database, WalletPolicy: e.svc.WalletLoginPolicy})
+	e.srv, err = New(cfg, Deps{DB: database, WalletPolicy: e.svc.WalletLoginPolicy, ConsumeNonceTx: service.ConsumeLoginNonceTx})
 	if err != nil {
 		t.Fatal(err)
 	}
