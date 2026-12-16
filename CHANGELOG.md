@@ -24,6 +24,7 @@ Full changelogs are split by version range for easier navigation:
 - Validator and GovDAO alerts (Settings → Notifications, the classic /alerts page) now sign in with a Samourai account instead of Clerk. "Sign in" opens the Samourai sign-in page and comes back; choose GitHub or Google as before. If you used an email address only, choose "Forgot Password?" there to set a password.
 - Your webhooks, alert contacts and daily report hour are unchanged; you only need to sign in once more.
 - The Clerk loader, its CSP hosts (Clerk and its Cloudflare bot check) and `VITE_CLERK_PUBLISHABLE_KEY` are gone. New dependency: keycloak-js 26.2.4, loaded only when someone signs in.
+- The CSP lists the Keycloak origin of each build's `VITE_KEYCLOAK_URL` (a local Netlify build plugin rewrites `netlify.toml`; Vite rewrites `index.html`), so a staging realm can be tested. Pages stay unframable (`X-Frame-Options: DENY`, `frame-ancestors 'none'`); only `/silent-check-sso.html` may be framed by Memba itself, through an edge function. Sign-in returns to the current page without its query string, and Sentry also redacts URL-encoded sign-in returns.
 
 ### Backend SQLite recovery and security updates (2026-12-14)
 

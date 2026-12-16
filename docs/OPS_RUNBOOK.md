@@ -284,6 +284,23 @@ Netlify retains every deploy. Two options:
 
 **MTTR target**: < 2 min.
 
+#### Alerts sign-in: the Clerk rollback window
+
+The deploy that moves alerts sign-in from Clerk to Samourai accounts (Keycloak) removes the
+Clerk code and its CSP hosts from the build. For 7 days after it reaches production, keep a
+way back:
+
+* Note the id of the last production deploy that still signs in with Clerk, and keep it in
+  Netlify's deploy list.
+* Keep `VITE_CLERK_PUBLISHABLE_KEY` set in Netlify. The new build ignores it.
+* Keep gnomonitoring accepting Clerk tokens: `clerk_secret_key` set and
+  `keycloak_clerk_fallback: true`.
+
+To roll back, publish that deploy (4.2). It is the old build, with its own CSP and settings
+built in, so nothing is rebuilt. Users signed in with a Samourai account sign in again with
+Clerk. Once the 7 days have passed without a rollback, remove `VITE_CLERK_PUBLISHABLE_KEY`;
+gnomonitoring's Clerk fallback follows its own runbook.
+
 ### 4.3 Volume snapshot restore
 
 SQLite at `/data/memba.db`. Snapshots are retained per `fly volumes update memba_data --snapshot-retention 5` (one-time setup; verify with `fly volumes snapshots list memba_data`).
