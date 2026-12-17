@@ -108,6 +108,12 @@ func TestProductionConfigErrors(t *testing.T) {
 		"Keycloak issuer on IdP host, default port": {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example:443/realms/samourai-app"}, "IdP issuer host"},
 		"Keycloak issuer on IdP host, other port":   {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example:8443/realms/samourai-app"}, "IdP issuer host"},
 		"Keycloak issuer on IdP host, trailing dot": {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example./realms/samourai-app"}, "IdP issuer host"},
+		"issuer host is the default login domain": {map[string]string{
+			IssuerEnv: "https://memba.club", "CORS_ORIGINS": "https://app.example", "MEMBA_LOGIN_DOMAINS": "",
+		}, "API or CORS host"},
+		"redirect URI on the issuer host": {map[string]string{
+			ClientsEnv: clientsJSON(t, testIssuer+":8443/realms/samourai-app/broker/adena/endpoint"),
+		}, "redirect URI"},
 		"issuer host is a CORS origin with its default port": {map[string]string{
 			IssuerEnv: "https://login.memba.club", "CORS_ORIGINS": "https://memba.club,https://login.memba.club:443",
 		}, "API or CORS host"},

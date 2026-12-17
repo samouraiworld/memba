@@ -217,6 +217,15 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 					break
 				}
 			}
+			// Keycloak's broker endpoint is Keycloak content: on the issuer
+			// host name it would share the IdP's origin and cookies.
+			for _, c := range cfg.Clients {
+				for _, r := range c.RedirectURIs {
+					if u, err := url.Parse(r); err == nil && hostName(normalizeHost(u.Host, r)) == hostName(cfg.issuerHost) {
+						bad("%s: redirect URI %s is on the issuer host: the issuer needs a host of its own", ClientsEnv, r)
+					}
+				}
+			}
 		}
 	}
 	return cfg, problems
@@ -236,7 +245,12 @@ func apiHosts(getenv func(string) string) []string {
 			hosts = append(hosts, normalizeHost(u.Host, origin))
 		}
 	}
-	for _, d := range strings.Split(getenv(auth.LoginDomainsEnv), ",") {
+	// The login domains as the login uses them: memba.club when unset.
+	domains, err := auth.ParseLoginDomains(getenv(auth.LoginDomainsEnv))
+	if err != nil {
+		domains = strings.Split(getenv(auth.LoginDomainsEnv), ",")
+	}
+	for _, d := range domains {
 		if d = strings.TrimSpace(d); d != "" {
 			hosts = append(hosts, normalizeHost(d, "https://"))
 		}
