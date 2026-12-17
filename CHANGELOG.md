@@ -20,6 +20,10 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Workspace security floor for Vite (2026-12-17)
+
+- Raised the pnpm workspace `vite` security override floor to `>=8.3.7` and re-resolved `pnpm-lock.yaml` to clear `GHSA-p4f5-76q4-ffq7` (`packages/gno-rpc` dev dependency via `vitest`).
+
 ### Backend SQLite recovery and security updates (2026-12-14)
 
 - Startup quarantines corrupt SQLite files and atomically promotes a replica only after checking its integrity and core tables. An empty first boot requires explicit opt-in and a successful replica lookup. After quarantine, every retry requires a valid replica.
