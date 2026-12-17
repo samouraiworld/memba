@@ -17,6 +17,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// harnessChainID is the chain of harness tokens: a token must carry one. The
+// harness service accepts any chain (no accepted set).
+const harnessChainID = "test12"
+
 // testHarness holds a test service instance with in-memory SQLite.
 type testHarness struct {
 	svc    *MultisigService
@@ -64,6 +68,7 @@ func (h *testHarness) makeToken(t *testing.T, userAddress string) *membav1.Token
 		Nonce:       hex.EncodeToString(nonce),
 		UserAddress: userAddress,
 		Expiration:  time.Now().Add(24 * time.Hour).UTC().Format(time.RFC3339),
+		ChainId:     harnessChainID,
 	}
 	tokenBytes, err := proto.Marshal(token)
 	if err != nil {

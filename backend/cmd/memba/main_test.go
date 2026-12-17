@@ -198,10 +198,9 @@ func TestParseSeedCursorSpec(t *testing.T) {
 	})
 }
 
-// W0.6: production boot guard. When FLY_APP_NAME is set the server must refuse to
-// start on an unsafe config — unsigned auth enabled (impersonation-capable), or a
-// missing METRICS_BEARER (/metrics would be public) / QUEST_ADMIN_ADDRESSES (quest
-// claim review is disabled). Off Fly (dev) none of these are enforced.
+// W0.6: production hygiene warnings. When FLY_APP_NAME is set the server warns on a
+// missing METRICS_BEARER (/metrics disabled) or QUEST_ADMIN_ADDRESSES (quest claim
+// review is disabled). Off Fly (dev) none of these are reported.
 func TestValidateProductionConfig(t *testing.T) {
 	base := map[string]string{
 		"FLY_APP_NAME":              "memba-backend",
@@ -223,8 +222,8 @@ func TestValidateProductionConfig(t *testing.T) {
 		return false
 	}
 
-	// W0.6 is warnings-only — NEVER boot-blocking (a deliberate posture like the A2
-	// Phase-1 unsigned-auth setting must not be able to brick prod).
+	// W0.6 is warnings-only — never boot-blocking. The login settings that do
+	// stop startup are in productionConfigErrors (TestProductionConfigErrors).
 	t.Run("not production: no warnings even when unsafe", func(t *testing.T) {
 		warns := productionConfigWarnings(getenv(map[string]string{
 			"FLY_APP_NAME": "", "QUEST_ADMIN_ADDRESSES": "", "METRICS_BEARER": "", "MEMBA_ALLOW_UNSIGNED_AUTH": "1",
@@ -238,9 +237,9 @@ func TestValidateProductionConfig(t *testing.T) {
 			t.Fatalf("safe prod config should have no warnings, got %v", warns)
 		}
 	})
-	t.Run("production + unsigned auth enabled: warned (not fatal)", func(t *testing.T) {
-		if warns := productionConfigWarnings(getenv(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": "1"})); !has(warns, "MEMBA_ALLOW_UNSIGNED_AUTH") {
-			t.Fatalf("expected unsigned-auth warning, got %v", warns)
+	t.Run("production + unsigned auth enabled: an error, not a warning", func(t *testing.T) {
+		if warns := productionConfigWarnings(getenv(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": "1"})); has(warns, "MEMBA_ALLOW_UNSIGNED_AUTH") {
+			t.Fatalf("unsigned auth is a startup error now (productionConfigErrors), got warning %v", warns)
 		}
 	})
 	t.Run("production + whitespace quest admin: warned", func(t *testing.T) {
@@ -477,5 +476,49 @@ func TestStartLaunchpadWatcherFailsLoud(t *testing.T) {
 				t.Fatalf("a refused watcher exported %d reading series; the alert needs none", n)
 			}
 		})
+	}
+}
+
+// A production server refuses to start when unsigned logins are allowed or
+// ED25519_SEED is missing; off Fly (dev) both stay allowed.
+func TestProductionConfigErrors(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	prod := func(over map[string]string) func(string) string {
+		m := map[string]string{"FLY_APP_NAME": "memba-backend", "ED25519_SEED": strings.Repeat("ab", 32)}
+		maps.Copy(m, over)
+		return env(m)
+	}
+	has := func(errs []string, sub string) bool {
+		return slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, sub) })
+	}
+
+	if errs := productionConfigErrors(prod(nil)); len(errs) != 0 {
+		t.Fatalf("safe production config: want no error, got %v", errs)
+	}
+	for _, v := range []string{"1", "true", "TRUE"} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": v})); !has(errs, "MEMBA_ALLOW_UNSIGNED_AUTH") {
+			t.Fatalf("MEMBA_ALLOW_UNSIGNED_AUTH=%s in production must fail startup, got %v", v, errs)
+		}
+	}
+	for _, v := range []string{"0", "false", ""} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": v})); len(errs) != 0 {
+			t.Fatalf("MEMBA_ALLOW_UNSIGNED_AUTH=%q must not fail startup, got %v", v, errs)
+		}
+	}
+	if errs := productionConfigErrors(prod(map[string]string{"ED25519_SEED": ""})); !has(errs, "ED25519_SEED") {
+		t.Fatalf("missing ED25519_SEED in production must fail startup, got %v", errs)
+	}
+	for _, v := range []string{"memba.club,localhost:5173", "LOCALHOST", "app.localhost:8080", "127.0.0.1:5173"} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_LOGIN_DOMAINS": v})); !has(errs, "MEMBA_LOGIN_DOMAINS") {
+			t.Fatalf("MEMBA_LOGIN_DOMAINS=%q in production must fail startup, got %v", v, errs)
+		}
+	}
+	for _, v := range []string{"", "memba.club", "memba.club,www.memba.club"} {
+		if errs := productionConfigErrors(prod(map[string]string{"MEMBA_LOGIN_DOMAINS": v})); len(errs) != 0 {
+			t.Fatalf("MEMBA_LOGIN_DOMAINS=%q must not fail startup, got %v", v, errs)
+		}
+	}
+	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ALLOW_UNSIGNED_AUTH": "1", "MEMBA_LOGIN_DOMAINS": "localhost:5173"})); len(errs) != 0 {
+		t.Fatalf("off Fly (dev): unsigned auth and no seed stay allowed, got %v", errs)
 	}
 }

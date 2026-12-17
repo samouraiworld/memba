@@ -40,6 +40,9 @@ type MultisigService struct {
 	// separated) to serve multiple chains during a transition (e.g. test12->test13)
 	// so flipping the frontend default doesn't 401 the other chain's sessions.
 	acceptedChainIDs []string
+	// loginDomains are the site domains a Gno login memo may name (env
+	// MEMBA_LOGIN_DOMAINS). Empty means auth.DefaultLoginDomain.
+	loginDomains []string
 	// verifyOnChainQuest is a test seam for server-side quest verification.
 	// nil in production (the real defaultVerifyOnChainQuest is used); tests
 	// inject a deterministic stub so they never hit the network. See quest_verify.go.
@@ -156,8 +159,14 @@ func NewMultisigService(db *sql.DB) (*MultisigService, error) {
 
 	chainID := os.Getenv("GNO_CHAIN_ID")
 	if chainID == "" {
-		slog.Warn("GNO_CHAIN_ID not set — auth tokens will be issued in legacy chainless mode (24h grace, then required)")
+		slog.Warn("GNO_CHAIN_ID not set — a login whose client sends no chain_id will be refused")
 	}
+
+	loginDomains, err := auth.ParseLoginDomains(os.Getenv(auth.LoginDomainsEnv))
+	if err != nil {
+		return nil, err
+	}
+	slog.Info("auth: login memo domains", "domains", loginDomains)
 
 	acceptedChainIDs := parseAcceptedChainIDs(os.Getenv("MEMBA_ACCEPTED_CHAIN_IDS"), chainID)
 	if len(acceptedChainIDs) == 0 {
@@ -179,6 +188,7 @@ func NewMultisigService(db *sql.DB) (*MultisigService, error) {
 		privateKey:       privateKey,
 		chainID:          chainID,
 		acceptedChainIDs: acceptedChainIDs,
+		loginDomains:     loginDomains,
 		homeCached:       make(map[string]*membav1.HomeSnapshot),
 		homeCachedAt:     make(map[string]time.Time),
 		homeQuery:        abciQuery,
@@ -321,7 +331,7 @@ func (s *MultisigService) ValidateRESTTokenAddress(tokenJSON string) (string, er
 }
 
 // ValidateRESTTokenIdentity is ValidateRESTTokenAddress that also returns the
-// chain the token was issued for ("" for a legacy token that names none) — for
+// chain the token was issued for (ValidateToken refuses a token that names none) — for
 // an endpoint that serves one chain only. Validation accepts every chain in
 // acceptedChainIDs; narrowing to one is the caller's.
 func (s *MultisigService) ValidateRESTTokenIdentity(tokenJSON string) (addr, chainID string, err error) {

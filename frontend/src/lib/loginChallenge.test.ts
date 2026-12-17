@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+import { dirname, join } from "node:path"
 import { describe, it, expect } from "vitest"
 import {
     CLIENT_MAGIC,
     LOGIN_PKG_PATH,
     LOGIN_FUNC,
     loginChallengeMemo,
+    loginDomain,
     buildLoginChallengeDoc,
     buildTokenRequestInfo,
     adenaPubKeyToJSON,
@@ -41,14 +45,50 @@ describe("buildTokenRequestInfo", () => {
 })
 
 describe("loginChallengeMemo", () => {
-    it("is the client magic plus the base64 nonce (must match the backend memo)", () => {
-        expect(loginChallengeMemo("AAEC")).toBe("Login to Memba Multisig Service | nonce: AAEC")
+    it("names the site domain and carries the base64 nonce (must match the backend memo)", () => {
+        expect(loginChallengeMemo("memba.club", "AAEC")).toBe("Login to memba.club | nonce: AAEC")
+        // The request kind stays the client magic; it is no longer the memo.
         expect(CLIENT_MAGIC).toBe("Login to Memba Multisig Service")
     })
 })
 
+describe("loginDomain", () => {
+    it("is the page host with its port, lower-cased", () => {
+        expect(loginDomain()).toBe(window.location.host.toLowerCase())
+    })
+})
+
+// The parity vector the backend test reads too (TestLoginChallengeSignBytes_ParityVector):
+// the doc Adena signs must describe the backend's reconstructed sign-bytes.
+describe("login challenge parity vector", () => {
+    const v = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)),
+        "../../../backend/internal/auth/testdata/login_challenge.json"), "utf-8")) as {
+        domain: string; chain_id: string; address: string; nonce_b64: string; memo: string; sign_bytes: string
+    }
+    const signed = JSON.parse(v.sign_bytes) as {
+        chain_id: string; account_number: string; sequence: string; memo: string
+        fee: { gas_fee: string; gas_wanted: string }; msgs: Array<Record<string, unknown>>
+    }
+    const doc = buildLoginChallengeDoc(v.chain_id, v.address, v.nonce_b64, v.domain)
+
+    it("has the backend memo, chain, account and fee", () => {
+        expect(doc.tx.memo).toBe(v.memo)
+        expect(doc.tx.memo).toBe(signed.memo)
+        expect(doc.chainId).toBe(signed.chain_id)
+        expect(doc.accountNumber).toBe(signed.account_number)
+        expect(doc.sequence).toBe(signed.sequence)
+        expect(doc.tx.fee).toEqual(signed.fee)
+    })
+
+    it("has the backend message (Adena drops the null args)", () => {
+        const msg = Object.fromEntries(Object.entries(doc.tx.msg[0]).filter(([k]) => k !== "args"))
+        expect(doc.tx.msg).toHaveLength(signed.msgs.length)
+        expect(msg).toEqual(signed.msgs[0])
+    })
+})
+
 describe("buildLoginChallengeDoc", () => {
-    const doc = buildLoginChallengeDoc("test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", "AAEC")
+    const doc = buildLoginChallengeDoc("test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", "AAEC", "memba.club")
 
     it("is a non-broadcast, zero-fee, zero-account/sequence sentinel m_call", () => {
         expect(doc.chainId).toBe("test12")
@@ -59,7 +99,7 @@ describe("buildLoginChallengeDoc", () => {
     })
 
     it("carries the binding nonce in the memo", () => {
-        expect(doc.tx.memo).toBe("Login to Memba Multisig Service | nonce: AAEC")
+        expect(doc.tx.memo).toBe("Login to memba.club | nonce: AAEC")
     })
 
     it("builds the backend's sentinel /vm.m_call with caller and args:null (matches Adena)", () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { formatSend } from "../sign/decode"
 import { ACTIVATION_SEND_UGNOT } from "../../lib/activation"
+import { loginDomain } from "../../lib/loginChallenge"
 // Adena's own app icon, unaltered, from its brand kit (docs.adena.app → Resources → Brand Assets → Download Logo, "app icon").
 import adenaLogo from "./adena-logo.svg"
 import { shortAddr } from "./format"
@@ -133,6 +134,7 @@ export function ConnectModal({ session }: { session: OsSession }) {
                 <Head title="Sign the login message" sub="It proves you own this address. It’s never sent to the chain and costs nothing." />
                 {note && <p className="os-note" role="status">{note}</p>}
                 <dl className="os-kv os-card">
+                    <dt>Message</dt><dd className="os-mono">Login to {loginDomain()}</dd>
                     <dt>Address</dt><dd className="os-mono">{shortAddr(session.walletAddress)}</dd>
                     <dt>Network</dt><dd>{session.network.chainId}</dd>
                     <dt>Cost</dt><dd>Free</dd>
@@ -151,7 +153,7 @@ export function ConnectModal({ session }: { session: OsSession }) {
         }
         case "loginwait":
             body = <>
-                <Head title="Confirm in Adena" sub="Sign the login message." />
+                <Head title="Confirm in Adena" sub={`Sign the login message only if Adena shows “Login to ${loginDomain()}”, the site in your address bar.`} />
                 <Waiting label="Waiting for Adena…" />
                 <AdenaHints session={session} />
                 <div className="os-row os-end"><button type="button" className="os-btn os-quiet" onClick={session.cancel}>Cancel</button></div>

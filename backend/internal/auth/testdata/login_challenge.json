@@ -1,0 +1,9 @@
+{
+  "_comment": "Login challenge parity vector, read by backend/internal/auth (LoginChallengeSignBytes) and frontend/src/lib/loginChallenge.test.ts (buildLoginChallengeDoc). The frontend doc and the backend sign-bytes must describe the same document.",
+  "domain": "memba.club",
+  "chain_id": "gnoland-1",
+  "address": "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
+  "nonce_b64": "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+  "memo": "Login to memba.club | nonce: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
+  "sign_bytes": "{\"account_number\":\"0\",\"chain_id\":\"gnoland-1\",\"fee\":{\"gas_fee\":\"1ugnot\",\"gas_wanted\":\"0\"},\"memo\":\"Login to memba.club | nonce: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=\",\"msgs\":[{\"@type\":\"/vm.m_call\",\"caller\":\"g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5\",\"func\":\"ProveKeyOwnership\",\"max_deposit\":\"\",\"pkg_path\":\"gno.land/r/memba/login\",\"send\":\"\"}],\"sequence\":\"0\"}"
+}

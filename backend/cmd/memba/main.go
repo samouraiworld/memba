@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -44,21 +45,47 @@ var appVersion = "dev"
 
 var startTime = time.Now()
 
+// productionConfigErrors returns the production configuration problems that stop
+// startup: a missing ED25519_SEED (every restart would end every session, and an
+// ephemeral key is not what the operator meant to run), unsigned logins allowed
+// (AllowUnsignedAuthEnv: anyone could obtain a session for any address) and a
+// local login domain in LoginDomainsEnv. No-op off Fly (FLY_APP_NAME unset, the
+// production signal) so local dev may still use all three.
+// getenv is injected for testability.
+func productionConfigErrors(getenv func(string) string) []string {
+	if getenv("FLY_APP_NAME") == "" {
+		return nil
+	}
+	var errs []string
+	if getenv("ED25519_SEED") == "" {
+		errs = append(errs, "ED25519_SEED is required in production — set it to a persistent 64-hex-character seed")
+	}
+	if auth.UnsignedAuthAllowedIn(getenv) {
+		errs = append(errs, auth.AllowUnsignedAuthEnv+" is enabled — logins without a valid signature would be accepted; unset it")
+	}
+	// A local dev domain in production would accept a login signed for any
+	// page served on the user's own machine. A malformed list is reported by
+	// NewMultisigService; only loopback entries are checked here.
+	if domains, err := auth.ParseLoginDomains(getenv(auth.LoginDomainsEnv)); err == nil {
+		for _, d := range domains {
+			host, _, _ := strings.Cut(d, ":")
+			if ip := net.ParseIP(host); host == "localhost" || strings.HasSuffix(host, ".localhost") || (ip != nil && ip.IsLoopback()) {
+				errs = append(errs, auth.LoginDomainsEnv+" lists the local domain "+d+" — remove it in production")
+			}
+		}
+	}
+	return errs
+}
+
 // productionConfigWarnings returns non-fatal production hygiene warnings, logged loudly
-// at startup but NEVER boot-blocking. Deliberately not fail-closed: some of these are
-// intentional, tracked postures (e.g. the A2 Phase-1 unsigned-auth setting that keeps
-// untransacted-wallet onboarding working), and bricking prod over a config value would
-// be worse than the value itself. No-op off Fly (FLY_APP_NAME unset) so local dev keeps
+// at startup but never boot-blocking: bricking prod over these values would be worse
+// than the values themselves. No-op off Fly (FLY_APP_NAME unset) so local dev keeps
 // permissive defaults. getenv is injected for testability.
 func productionConfigWarnings(getenv func(string) string) []string {
 	if getenv("FLY_APP_NAME") == "" {
 		return nil
 	}
 	var warns []string
-	switch getenv(auth.AllowUnsignedAuthEnv) {
-	case "1", "true", "TRUE":
-		warns = append(warns, auth.AllowUnsignedAuthEnv+" is enabled — empty/invalid/address-only signatures are accepted (impersonation-capable; the A2 Phase-1 posture). Flip to enforce once the signed-login ratio ≈ 100% (OPS_RUNBOOK §2.1).")
-	}
 	// Same emptiness rule as service.questAdminAddresses: blanks and stray commas
 	// resolve to no admins.
 	if strings.Trim(getenv("QUEST_ADMIN_ADDRESSES"), ", \t\r\n") == "" {
@@ -277,16 +304,17 @@ func main() {
 
 	slog.Info("database initialized", "path", dbPath)
 
-	// v6 SEC-13: Fail loudly if ED25519_SEED is not set in production.
-	// Without a persistent seed, server restarts invalidate all auth tokens.
-	if os.Getenv("ED25519_SEED") == "" && os.Getenv("FLY_APP_NAME") != "" {
-		slog.Error("ED25519_SEED is required in production — auth tokens will not survive restarts")
+	// Production refuses to start with an unsafe login configuration (a
+	// missing ED25519_SEED, unsigned logins allowed). No-op off Fly.
+	if errs := productionConfigErrors(os.Getenv); len(errs) > 0 {
+		for _, e := range errs {
+			slog.Error("production config error", "detail", e)
+		}
 		os.Exit(1)
 	}
 
-	// W0.6: surface unsafe/hygiene production config (unsigned-auth enabled, quest
-	// claim review disabled, /metrics disabled) as loud startup warnings — never boot-blocking, so
-	// a deliberate posture (e.g. A2 Phase-1) can't take prod down. No-op off Fly.
+	// W0.6: surface production hygiene config (quest claim review disabled,
+	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op off Fly.
 	for _, w := range productionConfigWarnings(os.Getenv) {
 		slog.Warn("production config warning", "detail", w)
 	}
@@ -344,8 +372,9 @@ func main() {
 	bpEnabled := os.Getenv("BLOCKPARTY_ENABLED") == "1" || os.Getenv("BLOCKPARTY_ENABLED") == "true"
 	svc.SetBlockParty(bpEnabled, os.Getenv("BLOCKPARTY_SEED_RPC_URL"), os.Getenv("BLOCKPARTY_SEED_CHAIN_ID"))
 
-	// Start nonce tracker GC with app context for clean shutdown.
-	auth.StartNonceTracker(ctx)
+	// Gno login challenges are single-use through adena_used_nonces; expired
+	// rows are pruned hourly.
+	go pruneLoginNonces(ctx, svc)
 
 	// Sign-In with Ethereum (EVM accounts). Off unless MEMBA_ENABLE_SIWE with
 	// MEMBA_SIWE_CHAIN_IDS and MEMBA_SIWE_DOMAINS; a partial or invalid
@@ -1201,6 +1230,23 @@ func rateLimitMiddleware(endpoint string, next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// pruneLoginNonces deletes expired Gno login nonce rows every hour until ctx
+// ends.
+func pruneLoginNonces(ctx context.Context, svc *service.MultisigService) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := svc.PruneLoginNonces(ctx); err != nil {
+				slog.Warn("auth: login nonce pruning failed", "error", err)
+			}
+		}
+	}
 }
 
 // pruneSiweNonces deletes expired used-nonce rows every hour until ctx ends.

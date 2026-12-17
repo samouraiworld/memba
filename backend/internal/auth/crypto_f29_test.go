@@ -23,7 +23,7 @@ func TestMakeToken_F29_RejectsUnservedChainAtMint(t *testing.T) {
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "topaz-1")
 
-	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "sapphire-1", "sapphire-1")
+	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("sapphire-1", "sapphire-1"))
 	if err == nil {
 		t.Fatal("F-29: minting for a chain the server does not serve must fail at issue time, " +
 			"not silently succeed and 401 on every later call")
@@ -43,7 +43,7 @@ func TestMakeToken_F29_MintedTokenAlwaysValidates(t *testing.T) {
 
 	for _, chain := range accepted {
 		infoJSON := buildEmptySigAuthInfo(t, serverPriv, chain)
-		tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "sapphire-1", accepted...)
+		tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("sapphire-1", accepted...))
 		if err != nil {
 			t.Fatalf("%s is in the accepted set and must mint: %v", chain, err)
 		}
@@ -64,7 +64,7 @@ func TestMakeToken_F29_UnservedChainWouldHaveFailedValidation(t *testing.T) {
 
 	// Mint with NO accepted set (legacy accept-any) to obtain the token the old
 	// code would have produced...
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "topaz-1")
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("topaz-1"))
 	if err != nil {
 		t.Fatalf("legacy accept-any mint must still work: %v", err)
 	}
@@ -77,13 +77,13 @@ func TestMakeToken_F29_UnservedChainWouldHaveFailedValidation(t *testing.T) {
 
 // Legacy client: sends no chain_id at all. effectiveChainID falls back to the
 // server default, which parseAcceptedChainIDs guarantees is in the accepted
-// set. Must keep working — this is the 24h grace path.
+// set. Must keep working.
 func TestMakeToken_F29_LegacyClientWithoutChainIDStillMints(t *testing.T) {
 	t.Setenv(AllowUnsignedAuthEnv, "1")
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "")
 
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "topaz-1", "topaz-1")
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("topaz-1", "topaz-1"))
 	if err != nil {
 		t.Fatalf("a client that sends no chain_id must still authenticate (grace window): %v", err)
 	}
@@ -101,17 +101,17 @@ func TestMakeToken_F29b_EmptyAcceptedSetAcceptsAnyChain(t *testing.T) {
 	t.Setenv(AllowUnsignedAuthEnv, "1")
 	serverPub, serverPriv := generateTestKeypair(t)
 	// A fresh challenge per call: challenges are single-use, so reusing one
-	// infoJSON here fails with "challenge already used" and would look like a
-	// chain rejection.
+	// infoJSON with one nonce store fails with ErrChallengeUsed and would look
+	// like a chain rejection.
 	if _, err := MakeToken(serverPriv, serverPub, time.Hour,
-		buildEmptySigAuthInfo(t, serverPriv, "some-unknown-chain"), "", "topaz-1"); err != nil {
+		buildEmptySigAuthInfo(t, serverPriv, "some-unknown-chain"), "", testLogin("topaz-1")); err != nil {
 		t.Fatalf("empty accepted set is legacy accept-any (mirrors ValidateToken): %v", err)
 	}
 	// Blank entries must collapse to "unconfigured" rather than to a set
 	// containing "" — otherwise a stray comma in MEMBA_ACCEPTED_CHAIN_IDS would
 	// lock every user out.
 	if _, err := MakeToken(serverPriv, serverPub, time.Hour,
-		buildEmptySigAuthInfo(t, serverPriv, "some-unknown-chain"), "", "topaz-1", "", ""); err != nil {
+		buildEmptySigAuthInfo(t, serverPriv, "some-unknown-chain"), "", testLogin("topaz-1", "", "")); err != nil {
 		t.Fatalf("an all-blank accepted set must behave as unconfigured, not as a deny-all: %v", err)
 	}
 }
@@ -126,7 +126,7 @@ func TestMakeToken_F29_TransitionWindowAcceptsBothChains(t *testing.T) {
 	for _, chain := range []string{"topaz-1", "sapphire-1"} {
 		infoJSON := buildEmptySigAuthInfo(t, serverPriv, chain)
 		if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "",
-			"sapphire-1", "topaz-1", "sapphire-1"); err != nil {
+			testLogin("sapphire-1", "topaz-1", "sapphire-1")); err != nil {
 			t.Fatalf("%s must mint during a two-chain transition window: %v", chain, err)
 		}
 	}

@@ -2,7 +2,9 @@ package auth
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -15,19 +17,19 @@ import (
 
 func TestLoginChallengeSignBytes_Shape(t *testing.T) {
 	nonce := []byte("0123456789abcdef0123456789abcdef")
-	sb, err := LoginChallengeSignBytes("test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", nonce)
+	sb, err := LoginChallengeSignBytes(DefaultLoginDomain, "test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", nonce)
 	if err != nil {
 		t.Fatalf("LoginChallengeSignBytes: %v", err)
 	}
 	got := string(sb)
 
 	// Deterministic: same inputs → same bytes.
-	sb2, _ := LoginChallengeSignBytes("test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", nonce)
+	sb2, _ := LoginChallengeSignBytes(DefaultLoginDomain, "test12", "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", nonce)
 	if string(sb2) != got {
 		t.Fatal("LoginChallengeSignBytes is not deterministic")
 	}
 
-	wantMemo := ClientMagic + " | nonce: " + base64.StdEncoding.EncodeToString(nonce)
+	wantMemo := "Login to memba.club | nonce: " + base64.StdEncoding.EncodeToString(nonce)
 	for _, want := range []string{
 		`"account_number":"0"`,
 		`"sequence":"0"`,
@@ -41,9 +43,9 @@ func TestLoginChallengeSignBytes_Shape(t *testing.T) {
 			t.Errorf("login sign-bytes missing %q\nfull: %s", want, got)
 		}
 	}
-	// memo carries the binding nonce; assert via the same json-escaping the doc uses.
-	if !strings.Contains(got, `"memo":`) || !strings.Contains(got, base64.StdEncoding.EncodeToString(nonce)) {
-		t.Errorf("memo missing nonce binding (want memo %q)\nfull: %s", wantMemo, got)
+	// memo names the site domain and carries the binding nonce.
+	if !strings.Contains(got, `"memo":"`+wantMemo+`"`) {
+		t.Errorf("memo: want %q\nfull: %s", wantMemo, got)
 	}
 	// args must be OMITTED (no key) to match Adena's proto-roundtrip form: ts-proto's
 	// MsgCall.toJSON drops an empty repeated `args` entirely. The empty scalar
@@ -134,7 +136,7 @@ func TestMakeToken_UnboundChallenge_SignedAccepted(t *testing.T) {
 	const chainID = "test12"
 	infoJSON, priv, addr, challenge := unboundLoginAuthInfo(t, serverPriv, chainID)
 
-	sb, err := LoginChallengeSignBytes(chainID, addr, challenge.Nonce)
+	sb, err := LoginChallengeSignBytes(DefaultLoginDomain, chainID, addr, challenge.Nonce)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +144,7 @@ func TestMakeToken_UnboundChallenge_SignedAccepted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, base64.StdEncoding.EncodeToString(raw), chainID)
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, base64.StdEncoding.EncodeToString(raw), testLogin(chainID))
 	if err != nil {
 		t.Fatalf("unbound challenge + valid signature must mint, got: %v", err)
 	}
@@ -158,7 +160,7 @@ func TestMakeToken_UnboundChallenge_EmptySigRejected(t *testing.T) {
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON, _, _, _ := unboundLoginAuthInfo(t, serverPriv, "test12")
 
-	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "test12")
+	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("test12"))
 	if err == nil {
 		t.Fatal("unbound challenge with empty signature must be rejected (no ownership proof)")
 	}
@@ -180,7 +182,7 @@ func TestMakeToken_UnboundChallenge_InvalidSig_PhaseBoundary(t *testing.T) {
 		t.Setenv(AllowUnsignedAuthEnv, "1") // explicit opt-in
 		infoJSON, _, _, _ := unboundLoginAuthInfo(t, serverPriv, chainID)
 		garbage := base64.StdEncoding.EncodeToString([]byte("not a valid secp256k1 signature!"))
-		tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, garbage, chainID)
+		tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, garbage, testLogin(chainID))
 		if err != nil || tok == nil {
 			t.Fatalf("opt-in: unbound + invalid sig must mint (dev mode), got err=%v", err)
 		}
@@ -190,7 +192,7 @@ func TestMakeToken_UnboundChallenge_InvalidSig_PhaseBoundary(t *testing.T) {
 		t.Setenv(AllowUnsignedAuthEnv, "") // fail-closed default
 		infoJSON, _, _, _ := unboundLoginAuthInfo(t, serverPriv, chainID)
 		garbage := base64.StdEncoding.EncodeToString([]byte("not a valid secp256k1 signature!"))
-		if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, garbage, chainID); err == nil {
+		if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, garbage, testLogin(chainID)); err == nil {
 			t.Fatal("fail-closed default: unbound + invalid sig must be rejected")
 		}
 	})
@@ -203,7 +205,7 @@ func TestMakeToken_TxShapedSignature_Accepted(t *testing.T) {
 	const chainID = "test12"
 	infoJSON, priv, addr, challenge := loginAuthInfo(t, serverPriv, chainID)
 
-	sb, err := LoginChallengeSignBytes(chainID, addr, challenge.Nonce)
+	sb, err := LoginChallengeSignBytes(DefaultLoginDomain, chainID, addr, challenge.Nonce)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +215,7 @@ func TestMakeToken_TxShapedSignature_Accepted(t *testing.T) {
 	}
 	sig := base64.StdEncoding.EncodeToString(rawSig)
 
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, chainID)
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, testLogin(chainID))
 	if err != nil {
 		t.Fatalf("expected tx-shaped signature to be accepted, got: %v", err)
 	}
@@ -228,7 +230,7 @@ func signWrongNonce(t *testing.T, priv *secp256k1.PrivKey, chainID, addr string,
 	t.Helper()
 	wrong := append([]byte(nil), nonce...)
 	wrong[0] ^= 0xff
-	sb, _ := LoginChallengeSignBytes(chainID, addr, wrong)
+	sb, _ := LoginChallengeSignBytes(DefaultLoginDomain, chainID, addr, wrong)
 	rawSig, _ := priv.Sign(sb)
 	return base64.StdEncoding.EncodeToString(rawSig)
 }
@@ -242,7 +244,7 @@ func TestMakeToken_TxShapedSignature_RejectedWhenEnforced(t *testing.T) {
 	infoJSON, priv, addr, challenge := loginAuthInfo(t, serverPriv, chainID)
 	sig := signWrongNonce(t, priv, chainID, addr, challenge.Nonce)
 
-	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, chainID)
+	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, testLogin(chainID))
 	if err == nil {
 		t.Fatal("enforcement on: a signature over the wrong nonce must be rejected")
 	}
@@ -263,7 +265,7 @@ func TestMakeToken_TxShapedSignature_InvalidAllowedWhenOptedIn(t *testing.T) {
 	infoJSON, priv, addr, challenge := loginAuthInfo(t, serverPriv, chainID)
 	sig := signWrongNonce(t, priv, chainID, addr, challenge.Nonce)
 
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, chainID)
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, sig, testLogin(chainID))
 	if err != nil {
 		t.Fatalf("opt-in must accept (log + mint) an invalid signature, got: %v", err)
 	}
@@ -308,7 +310,7 @@ func TestMakeToken_AddressOnly_AllowedWhenUnsigned(t *testing.T) {
 	const chainID = "test-13"
 	infoJSON, _ := addressOnlyAuthInfo(t, serverPriv, chainID)
 
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", chainID)
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin(chainID))
 	if err != nil {
 		t.Fatalf("address-only login must mint when unsigned auth is allowed, got: %v", err)
 	}
@@ -327,7 +329,41 @@ func TestMakeToken_AddressOnly_RejectedWhenEnforced(t *testing.T) {
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON, _ := addressOnlyAuthInfo(t, serverPriv, "test-13")
 
-	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "test-13"); err == nil {
+	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("test-13")); err == nil {
 		t.Fatal("address-only login must be rejected when signed auth is enforced")
+	}
+}
+
+// TestLoginChallengeSignBytes_ParityVector pins the login doc against the
+// fixture the frontend test reads too (frontend/src/lib/loginChallenge.test.ts).
+func TestLoginChallengeSignBytes_ParityVector(t *testing.T) {
+	raw, err := os.ReadFile("testdata/login_challenge.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Domain    string `json:"domain"`
+		ChainID   string `json:"chain_id"`
+		Address   string `json:"address"`
+		NonceB64  string `json:"nonce_b64"`
+		Memo      string `json:"memo"`
+		SignBytes string `json:"sign_bytes"`
+	}
+	if err := json.Unmarshal(raw, &v); err != nil {
+		t.Fatal(err)
+	}
+	nonce, err := base64.StdEncoding.DecodeString(v.NonceB64)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := LoginChallengeMemo(v.Domain, nonce); got != v.Memo {
+		t.Fatalf("memo = %q, want %q", got, v.Memo)
+	}
+	sb, err := LoginChallengeSignBytes(v.Domain, v.ChainID, v.Address, nonce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(sb) != v.SignBytes {
+		t.Fatalf("sign bytes:\n got %s\nwant %s", sb, v.SignBytes)
 	}
 }

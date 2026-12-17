@@ -7,7 +7,7 @@ import { isTrustedRpcDomain, networkScopedKey } from "../lib/config";
 import { setWalletRpcContext, UNVERIFIED_CHAIN_ID } from "../lib/grc20";
 import { buildAdenaMultisigDoc, type CanonicalSignDoc } from "../lib/multisigTx";
 import { trackEvent } from "../lib/analytics";
-import { buildLoginChallengeDoc, adenaPubKeyToJSON, loginRefusal, type LoginRefusal, type LoginSignature } from "../lib/loginChallenge";
+import { buildLoginChallengeDoc, loginDomain, adenaPubKeyToJSON, loginRefusal, type LoginRefusal, type LoginSignature } from "../lib/loginChallenge";
 import { logWalletEvent, installWalletLogDump } from "../lib/walletDebug";
 
 // Adena injects `window.adena` when the extension is installed.
@@ -605,7 +605,8 @@ export function useAdena() {
     );
 
     /** A2 login proof — sign the non-broadcast, tx-shaped login challenge
-     *  (sentinel /vm.m_call, nonce in memo) via Adena's SignMultisigTransaction.
+     *  (sentinel /vm.m_call; the memo names this site's domain and carries the
+     *  nonce) via Adena's SignMultisigTransaction.
      *  The doc is byte-identical to the backend's LoginChallengeSignBytes; the
      *  backend reconstructs + verifies it. Returns the base64 signature AND the
      *  signer's pubkey (from the sign response) — the latter lets untransacted
@@ -618,7 +619,7 @@ export function useAdena() {
             if (!adena || !state.connected || !state.address) return "failed";
             if (typeof adena.SignMultisigTransaction !== "function") return "unsupported";
             try {
-                const doc = buildLoginChallengeDoc(chainId, state.address, nonceBase64);
+                const doc = buildLoginChallengeDoc(chainId, state.address, nonceBase64, loginDomain());
                 const res = await adenaPrompt(async () => adena.SignMultisigTransaction(doc), watch);
                 if (!res) return "failed";
                 if (res.status === "failure") return loginRefusal(res);

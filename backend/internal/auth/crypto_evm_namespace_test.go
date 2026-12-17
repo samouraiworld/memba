@@ -16,7 +16,7 @@ func TestMakeToken_RefusesEVMChainNamespace(t *testing.T) {
 	for _, accepted := range [][]string{nil, {"eip155:8453"}, {"gnoland-1", "eip155:8453"}} {
 		for _, chain := range []string{"eip155:8453", "eip155:84532", "eip155:"} {
 			infoJSON := buildEmptySigAuthInfo(t, serverPriv, chain)
-			tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "gnoland-1", accepted...)
+			tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("gnoland-1", accepted...))
 			if err == nil {
 				t.Fatalf("accepted=%v chain=%q: Gno login minted %+v", accepted, chain, tok)
 			}
@@ -32,7 +32,7 @@ func TestMakeToken_GnoChainUnaffectedByEVMRefusal(t *testing.T) {
 	t.Setenv(AllowUnsignedAuthEnv, "1")
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "gnoland-1")
-	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "gnoland-1", "gnoland-1"); err != nil {
+	if _, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("gnoland-1", "gnoland-1")); err != nil {
 		t.Fatal(err)
 	}
 }
