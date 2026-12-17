@@ -10,7 +10,9 @@ import (
 )
 
 // AuthLoginTotal counts auth-login attempts by result. result ∈ {signed,
-// signed_invalid, signed_invalid_rejected, empty_allowed, empty_rejected}.
+// signed_invalid, signed_invalid_rejected, empty_allowed, empty_rejected,
+// address_only, address_only_rejected, chain_mismatch, replay}; an accepted
+// login is counted once its challenge nonce is used, a replayed one as replay.
 // signed / total is the signed-login ratio — the gate signal to watch before
 // flipping MEMBA_ALLOW_UNSIGNED_AUTH / MEMBA_ENFORCE_MULTISIG_SIG_VERIFY to
 // enforce. Incremented in internal/auth.logAuthLogin. Sign-In with Ethereum

@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"crypto/ed25519"
 	srand "crypto/rand"
 	"crypto/sha256"
@@ -13,7 +12,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	membav1 "github.com/samouraiworld/memba/backend/gen/memba/v1"
@@ -27,7 +25,9 @@ import (
 )
 
 const (
-	// ClientMagic prevents phishing by ensuring the user knowingly signs for Memba.
+	// ClientMagic is the kind of a TokenRequestInfo: it tells a Memba login
+	// request apart from any other payload. The login memo the user signs
+	// names the site domain instead (LoginChallengeMemo).
 	ClientMagic = "Login to Memba Multisig Service"
 
 	// UniversalBech32Prefix is used to store cross-chain addresses.
@@ -56,52 +56,44 @@ func encodeTime(t time.Time) string          { return t.UTC().Format(time.RFC333
 func decodeTime(s string) (time.Time, error) { return time.Parse(time.RFC3339, s) }
 
 // ------------------------------------------------------------------
-// S5: Nonce deduplication — prevents challenge replay within TTL
+// Single-use challenges
 // ------------------------------------------------------------------
 
-type nonceTracker struct {
-	mu   sync.Mutex
-	used map[string]time.Time
+// ErrChallengeUsed is returned by MakeToken when the challenge nonce was
+// already exchanged for a session: a replayed login.
+var ErrChallengeUsed = errors.New("challenge already used")
+
+// ErrLoginNoChain: the client sent no chain_id and the server has no default.
+var ErrLoginNoChain = errors.New("login has no chain id")
+
+// ConsumeNonceFunc marks a login challenge nonce used, until expiresAt (the
+// challenge expiry). It reports false when the nonce was already used. The
+// store decides atomically, so of two concurrent submissions of one signed
+// challenge exactly one gets true. An error means nothing was decided: the
+// login fails and the nonce stays usable.
+type ConsumeNonceFunc func(nonce []byte, expiresAt time.Time) (bool, error)
+
+// LoginPolicy is what MakeToken accepts beyond the challenge itself.
+type LoginPolicy struct {
+	// Domains the login memo may name (LoginDomainsEnv). Empty means
+	// DefaultLoginDomain.
+	Domains []string
+	// ConsumeNonce marks the challenge nonce used once every check has
+	// passed. Required: MakeToken refuses to mint without it.
+	ConsumeNonce ConsumeNonceFunc
+	// DefaultChainID is the server's chain (GNO_CHAIN_ID), used when the
+	// client sends none.
+	DefaultChainID string
+	// AcceptedChainIDs is the set of chains the server serves; empty accepts
+	// any (legacy, see F-29b).
+	AcceptedChainIDs []string
 }
 
-var usedNonces = &nonceTracker{used: make(map[string]time.Time)}
-
-// StartNonceTracker starts a background goroutine that prunes expired nonces.
-// It stops when ctx is cancelled, enabling graceful shutdown and preventing
-// goroutine leaks in tests. Call this once from main().
-func StartNonceTracker(ctx context.Context) {
-	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				usedNonces.mu.Lock()
-				now := time.Now()
-				for k, exp := range usedNonces.used {
-					if now.After(exp) {
-						delete(usedNonces.used, k)
-					}
-				}
-				usedNonces.mu.Unlock()
-			}
-		}
-	}()
-}
-
-// markNonceUsed returns true if the nonce was already used (replay).
-func markNonceUsed(nonce []byte, ttl time.Duration) bool {
-	key := encodeBytes(nonce)
-	usedNonces.mu.Lock()
-	defer usedNonces.mu.Unlock()
-
-	if _, exists := usedNonces.used[key]; exists {
-		return true // replay
+func (p LoginPolicy) domains() []string {
+	if len(p.Domains) == 0 {
+		return []string{DefaultLoginDomain}
 	}
-	usedNonces.used[key] = time.Now().Add(ttl)
-	return false
+	return p.Domains
 }
 
 // ------------------------------------------------------------------
@@ -141,7 +133,9 @@ func MakeChallenge(privateKey ed25519.PrivateKey, duration time.Duration, pubkey
 	return challenge, nil
 }
 
-// ValidateChallenge checks the server signature and expiry of a challenge.
+// ValidateChallenge checks the server signature and expiry of a challenge. It
+// does not make the challenge single-use: MakeToken does that through
+// LoginPolicy.ConsumeNonce, after the user signature is verified.
 func ValidateChallenge(publicKey ed25519.PublicKey, challenge *membav1.Challenge) error {
 	if challenge == nil {
 		return errors.New("missing challenge")
@@ -164,12 +158,6 @@ func ValidateChallenge(publicKey ed25519.PublicKey, challenge *membav1.Challenge
 	if !ed25519.Verify(publicKey, data, challenge.ServerSignature) {
 		return errors.New("invalid server signature on challenge")
 	}
-
-	// S5: Prevent challenge replay.
-	if markNonceUsed(challenge.Nonce, DefaultChallengeDuration) {
-		return errors.New("challenge already used")
-	}
-
 	return nil
 }
 
@@ -184,11 +172,15 @@ func ValidateChallenge(publicKey ed25519.PublicKey, challenge *membav1.Challenge
 // issued for. ADR-036 signDoc embeds chainID, so a signature produced for
 // test12 cannot be verified against a signDoc claiming gnoland1.
 //
-// defaultChainID is the server's configured chain (env GNO_CHAIN_ID). It is
-// used when the client's TokenRequestInfo.ChainID is empty (24h legacy grace
-// window during the v7.1 rollout — clients pre-PR0b don't send chain_id).
-// The effective chainID is recorded in both the ADR-036 signDoc and the
-// returned token.ChainId.
+// policy.DefaultChainID is the server's configured chain (env GNO_CHAIN_ID). It
+// is used when the client's TokenRequestInfo.ChainID is empty. A login with no
+// chain at all is refused. The effective chainID is recorded in both the
+// signed login doc and the returned token.ChainId.
+//
+// The challenge is single-use: once every check has passed, its nonce is
+// marked used through policy.ConsumeNonce, and a second submission gets
+// ErrChallengeUsed. A refused login (an invalid signature included) does not
+// use the nonce.
 // SessionRejectCode tags the strict-unmarshal rejection of session/subaccount
 // pubkey payloads. Exported: the RPC layer puts this BARE code on the wire so
 // the frontend can show human guidance — it names no env var and no internals
@@ -288,6 +280,9 @@ func sessionPubkeysAccepted() bool {
 //
 //   - Default / unset / "0" / "false": empty sigs REJECTED (secure posture).
 //   - Explicit opt-in "1" / "true": empty sigs ACCEPTED (dev mode only).
+//
+// Production (FLY_APP_NAME set) refuses to start with it on (cmd/memba
+// productionConfigErrors).
 const AllowUnsignedAuthEnv = "MEMBA_ALLOW_UNSIGNED_AUTH"
 
 // UnsignedAuthAllowed reports whether logins without a signature are accepted
@@ -295,8 +290,16 @@ const AllowUnsignedAuthEnv = "MEMBA_ALLOW_UNSIGNED_AUTH"
 // obtain a session for any address.
 func UnsignedAuthAllowed() bool { return allowUnsignedAuth() }
 
-func allowUnsignedAuth() bool {
-	switch os.Getenv(AllowUnsignedAuthEnv) {
+// UnsignedAuthAllowedIn is UnsignedAuthAllowed for the environment getenv
+// reads, so startup checks can be tested without touching the process env.
+func UnsignedAuthAllowedIn(getenv func(string) string) bool {
+	return unsignedAuthValue(getenv(AllowUnsignedAuthEnv))
+}
+
+func allowUnsignedAuth() bool { return unsignedAuthValue(os.Getenv(AllowUnsignedAuthEnv)) }
+
+func unsignedAuthValue(v string) bool {
+	switch v {
 	case "1", "true", "TRUE":
 		return true // Explicit dev opt-in only
 	default:
@@ -306,7 +309,8 @@ func allowUnsignedAuth() bool {
 
 // logAuthLogin emits the auth_login gate signal — a structured, countable log line
 // (the backend has no metrics backend yet). result ∈ {signed, signed_invalid,
-// signed_invalid_rejected, empty_allowed, empty_rejected}; operators aggregate/alert
+// signed_invalid_rejected, empty_allowed, empty_rejected, address_only,
+// address_only_rejected, chain_mismatch, replay}; operators aggregate/alert
 // on metric="auth_login" to watch the signed-login ratio before flipping
 // AllowUnsignedAuthEnv to enforce. "signed_invalid" means a signature was present but
 // did not verify (e.g. an Adena canonical-doc mismatch) and was accepted in phase 1.
@@ -326,9 +330,12 @@ func MakeToken(
 	tokenDuration time.Duration,
 	infoJSON string,
 	signatureBase64 string,
-	defaultChainID string,
-	acceptedChainIDs ...string,
+	policy LoginPolicy,
 ) (*membav1.Token, error) {
+	if policy.ConsumeNonce == nil {
+		return nil, errors.New("login nonce store not configured")
+	}
+	defaultChainID, acceptedChainIDs := policy.DefaultChainID, policy.AcceptedChainIDs
 	infoBytes := []byte(infoJSON)
 
 	// AUTH-SESSION-REJECT-01 (Phase 1.9b defensive measure):
@@ -370,17 +377,16 @@ func MakeToken(
 	}
 
 	// AUTH-CHAINID-01: derive the chain this auth is for. Prefer the
-	// client-provided value; fall back to the server's default during the
-	// grace window. If both are empty we still proceed but log it — the
-	// resulting ADR-036 signDoc will use "" (legacy behavior).
+	// client-provided value; fall back to the server's default. A token with
+	// no chain is never minted: ValidateToken refuses it.
 	effectiveChainID := info.ChainId
 	if effectiveChainID == "" {
 		effectiveChainID = defaultChainID
 		if effectiveChainID == "" {
-			slog.Warn("auth: chain_id missing and no server default — legacy mode (deprecated, will be required after grace window)")
-		} else {
-			slog.Info("auth: using server default chain_id", "chain_id", effectiveChainID)
+			slog.Warn("auth: login refused — no chain_id from the client and no server default (set GNO_CHAIN_ID)")
+			return nil, ErrLoginNoChain
 		}
+		slog.Info("auth: using server default chain_id", "chain_id", effectiveChainID)
 	}
 
 	// The Gno login proves a Gno key and yields a Gno address: it never mints
@@ -402,15 +408,12 @@ func MakeToken(
 	// semantics, so behaviour is unchanged for every configuration that works
 	// today:
 	//   - empty accepted set  -> accept any chain (legacy/unconfigured mode)
-	//   - empty effective id  -> unreachable here unless BOTH the client value
-	//                            and defaultChainID are blank, which is the
-	//                            pre-existing legacy path ValidateToken also
-	//                            lets through
+	//   - empty effective id  -> refused above
 	// A legacy client that sends no chain_id still succeeds: effectiveChainID
 	// has already fallen back to defaultChainID above, and the accepted set
 	// defaults to exactly that value (parseAcceptedChainIDs).
 	if accepted := nonEmpty(acceptedChainIDs); len(accepted) > 0 &&
-		effectiveChainID != "" && !slices.Contains(accepted, effectiveChainID) {
+		!slices.Contains(accepted, effectiveChainID) {
 		slog.Warn(ChainMismatchCode+": refusing to mint a token for an unserved chain",
 			"requested_chain_id", effectiveChainID,
 			"accepted_chain_ids", accepted,
@@ -430,7 +433,9 @@ func MakeToken(
 	}
 
 	// Derive the user's address — pubkey is REQUIRED (v5: address-only rejected, v6: pubkey binding enforced).
-	var chainUserAddress, universalAddress string
+	// loginResult is the auth_login result of an accepted login, recorded once
+	// the nonce is consumed (a replay is recorded as "replay" instead).
+	var chainUserAddress, universalAddress, loginResult string
 
 	if info.UserPubkeyJson != "" {
 		// Standard path: parse pubkey → derive address.
@@ -478,8 +483,8 @@ func MakeToken(
 			// (LoginChallengeSignBytes). The challenge nonce (validated above for
 			// server-signature/expiry/replay and bound to this pubkey) is the
 			// anti-replay binding; chain binding comes from the signDoc chain_id.
-			if verr := VerifyLoginChallengeSignature(
-				userPubKey, effectiveChainID, chainUserAddress, info.Challenge.Nonce, signatureBase64,
+			if _, verr := VerifyLoginChallengeSignature(
+				userPubKey, policy.domains(), effectiveChainID, chainUserAddress, info.Challenge.Nonce, signatureBase64,
 			); verr != nil {
 				// Present-but-invalid signature — most often Adena's canonical sign-doc
 				// bytes diverging from LoginChallengeSignBytes. Gate it exactly like the
@@ -492,13 +497,13 @@ func MakeToken(
 						"address", chainUserAddress, "err", verr.Error())
 					return nil, errors.New("invalid user signature")
 				}
-				logAuthLogin("signed_invalid", chainUserAddress, effectiveChainID)
+				loginResult = "signed_invalid"
 				// Present-but-invalid signature is accepted in phase 1 (log-only) and
 				// tracked via the auth_login gate signal above — NOT by logging the
 				// sensitive reconstructed sign-bytes / signature / pubkey (the
 				// signed-login reconciliation that block served is complete).
 			} else {
-				logAuthLogin("signed", chainUserAddress, effectiveChainID)
+				loginResult = "signed"
 			}
 		} else {
 			// A2.phase1: empty signature = NO cryptographic proof of key ownership.
@@ -510,7 +515,7 @@ func MakeToken(
 					"address", chainUserAddress)
 				return nil, errors.New("user signature is required")
 			}
-			logAuthLogin("empty_allowed", chainUserAddress, effectiveChainID)
+			loginResult = "empty_allowed"
 			slog.Warn("auth: AUTH-UNSIGNED-01 — token minted WITHOUT a user signature "+
 				"(impersonation-capable; set "+AllowUnsignedAuthEnv+"=0 to enforce)",
 				"address", chainUserAddress,
@@ -548,13 +553,30 @@ func MakeToken(
 			return nil, errors.Wrap(uerr, "failed to encode universal address")
 		}
 		universalAddress = uaddr
-		logAuthLogin("address_only", chainUserAddress, effectiveChainID)
+		loginResult = "address_only"
 		slog.Warn("auth: AUTH-UNSIGNED-01 — token minted from ADDRESS ONLY "+
 			"(untransacted wallet; impersonation-capable; set "+AllowUnsignedAuthEnv+"=0 to enforce)",
 			"address", chainUserAddress, "chain_id", effectiveChainID)
 	} else {
 		return nil, errors.New("either user_pubkey_json or user_address must be provided")
 	}
+
+	// Every check has passed: use the challenge up. Done here, after the
+	// signature check, so a forged or broken signature cannot burn the nonce
+	// of the user's real login; and before the token, so a replay gets none.
+	challengeExp, err := decodeTime(info.Challenge.GetExpiration())
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to parse challenge expiration")
+	}
+	fresh, err := policy.ConsumeNonce(info.Challenge.GetNonce(), challengeExp)
+	if err != nil {
+		return nil, errors.Wrap(err, "failed to record login nonce")
+	}
+	if !fresh {
+		logAuthLogin("replay", chainUserAddress, effectiveChainID)
+		return nil, ErrChallengeUsed
+	}
+	logAuthLogin(loginResult, chainUserAddress, effectiveChainID)
 
 	nonce, err := makeNonce()
 	if err != nil {
@@ -577,12 +599,12 @@ func MakeToken(
 
 // ValidateToken checks the server signature and expiry of a token.
 //
-// AUTH-CHAINID-01: if any acceptedChainIDs are given and the token carries a
-// non-empty ChainId, the token's chain must be one of them — this rejects
-// tokens issued for a chain the server does not serve. Passing multiple chain
-// IDs supports a transition window (e.g. test12 -> test13) where the backend
-// serves both chains at once. Empty token.ChainId falls through (legacy grace),
-// and an empty acceptedChainIDs accepts any chain (legacy/unconfigured mode).
+// AUTH-CHAINID-01: a token must carry a chain; one without (issued before
+// chain binding) is refused. If any acceptedChainIDs are given, the token's
+// chain must be one of them — this rejects tokens issued for a chain the server
+// does not serve. Passing multiple chain IDs supports a transition window (e.g.
+// test12 -> test13) where the backend serves both chains at once. An empty
+// acceptedChainIDs accepts any chain (legacy/unconfigured mode).
 func ValidateToken(publicKey ed25519.PublicKey, token *membav1.Token, acceptedChainIDs ...string) error {
 	if token == nil {
 		return errors.New("missing token")
@@ -611,18 +633,15 @@ func ValidateToken(publicKey ed25519.PublicKey, token *membav1.Token, acceptedCh
 
 	// AUTH-CHAINID-01: enforce chain binding against the accepted set.
 	// Shares nonEmpty with MakeToken's F-29 issue-time check on purpose.
+	if token.ChainId == "" {
+		return errors.New("token has no chain id")
+	}
 	accepted := nonEmpty(acceptedChainIDs)
-	if len(accepted) > 0 && token.ChainId != "" && !slices.Contains(accepted, token.ChainId) {
+	if len(accepted) > 0 && !slices.Contains(accepted, token.ChainId) {
 		slog.Warn("auth: token chain mismatch",
 			"token_chain_id", token.ChainId,
 			"accepted_chain_ids", accepted)
 		return errors.New("token issued for a different chain")
-	}
-	if len(accepted) > 0 && token.ChainId == "" {
-		// Legacy token (issued pre-AUTH-CHAINID-01) — accept during grace,
-		// log so we can monitor the legacy footprint.
-		slog.Info("auth: accepting legacy token without chain_id (grace window)",
-			"accepted_chain_ids", accepted)
 	}
 
 	return nil

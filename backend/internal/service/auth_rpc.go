@@ -2,8 +2,11 @@ package service
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"log/slog"
 
@@ -35,7 +38,7 @@ func (s *MultisigService) GetChallenge(
 }
 
 func (s *MultisigService) GetToken(
-	_ context.Context,
+	ctx context.Context,
 	req *connect.Request[membav1.GetTokenRequest],
 ) (*connect.Response[membav1.GetTokenResponse], error) {
 	slog.Info("GetToken called")
@@ -43,12 +46,54 @@ func (s *MultisigService) GetToken(
 	// the accepted set so a login for a chain we do not serve is refused HERE
 	// (F-29) rather than minting a token that ValidateToken then rejects on
 	// every call for the rest of its lifetime.
-	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), s.chainID, s.acceptedChainIDs...)
+	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), auth.LoginPolicy{
+		Domains:          s.loginDomains,
+		ConsumeNonce:     s.consumeLoginNonce(ctx),
+		DefaultChainID:   s.chainID,
+		AcceptedChainIDs: s.acceptedChainIDs,
+	})
+	if errors.Is(err, errLoginNonceStore) {
+		return nil, internalError("login nonce", err)
+	}
 	if err != nil {
 		slog.Warn("GetToken: auth failed", "error", err)
 		return nil, tokenDenied(err)
 	}
 	return connect.NewResponse(&membav1.GetTokenResponse{AuthToken: token}), nil
+}
+
+// errLoginNonceStore marks a failure of the used-nonce table itself: nothing
+// was decided about the login, so it is an internal error, not a denial.
+var errLoginNonceStore = errors.New("login nonce store")
+
+// consumeLoginNonce marks a Gno login challenge nonce used in
+// adena_used_nonces. The primary key decides: of two submissions of the same
+// signed challenge, concurrent or after a restart, exactly one inserts the row.
+func (s *MultisigService) consumeLoginNonce(ctx context.Context) auth.ConsumeNonceFunc {
+	return func(nonce []byte, expiresAt time.Time) (bool, error) {
+		res, err := s.db.ExecContext(ctx,
+			`INSERT INTO adena_used_nonces (nonce, expires_at) VALUES (?, ?) ON CONFLICT(nonce) DO NOTHING`,
+			base64.StdEncoding.EncodeToString(nonce), expiresAt.Unix())
+		if err != nil {
+			return false, fmt.Errorf("%w: %w", errLoginNonceStore, err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return false, fmt.Errorf("%w: %w", errLoginNonceStore, err)
+		}
+		return n == 1, nil
+	}
+}
+
+// PruneLoginNonces deletes used-nonce rows whose challenge has expired, so
+// can no longer be presented. Safe to call at any time.
+func (s *MultisigService) PruneLoginNonces(ctx context.Context) error {
+	// Keep each row one challenge lifetime past its expiry, so a request that
+	// validated the challenge just before it expired cannot race the prune
+	// and find its nonce gone.
+	cutoff := time.Now().Add(-auth.DefaultChallengeDuration).Unix()
+	_, err := s.db.ExecContext(ctx, `DELETE FROM adena_used_nonces WHERE expires_at < ?`, cutoff)
+	return err
 }
 
 // tokenDenied maps a MakeToken failure to its wire error. Deliberately
@@ -59,6 +104,13 @@ func (s *MultisigService) GetToken(
 // generic. The code names no env var and discloses nothing actionable (the
 // strict/lenient opt-in hint stays in server logs only).
 func tokenDenied(err error) *connect.Error {
+	// A replayed challenge: the signed login was already exchanged for a
+	// session. PermissionDenied and message-less, like any other denial:
+	// the frontend logs the user out on Unauthenticated, so a double submit
+	// must not end the session the first submit just opened.
+	if errors.Is(err, auth.ErrChallengeUsed) {
+		return connect.NewError(connect.CodePermissionDenied, nil)
+	}
 	if err != nil && strings.Contains(err.Error(), auth.SessionRejectCode) {
 		return connect.NewError(connect.CodePermissionDenied, errors.New(auth.SessionRejectCode))
 	}

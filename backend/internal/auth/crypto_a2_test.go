@@ -22,7 +22,7 @@ func TestAllowUnsignedAuth_EnvLogic(t *testing.T) {
 		env  string
 		want bool
 	}{
-		{"1", true}, {"true", true}, {"TRUE", true},                  // Explicit dev opt-in
+		{"1", true}, {"true", true}, {"TRUE", true}, // Explicit dev opt-in
 		{"", false}, {"0", false}, {"false", false}, {"whatever", false}, // Secure default (fail-closed)
 	}
 	for _, c := range cases {
@@ -66,7 +66,7 @@ func TestMakeToken_EmptySig_AllowedWhenOptedIn(t *testing.T) {
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "test12")
 
-	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "test12")
+	tok, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("test12"))
 	if err != nil {
 		t.Fatalf("explicit opt-in must mint a token for an empty sig, got: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestMakeToken_EmptySig_RejectedByDefault(t *testing.T) {
 	serverPub, serverPriv := generateTestKeypair(t)
 	infoJSON := buildEmptySigAuthInfo(t, serverPriv, "test12")
 
-	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", "test12")
+	_, err := MakeToken(serverPriv, serverPub, time.Hour, infoJSON, "", testLogin("test12"))
 	if err == nil {
 		t.Fatal("fail-closed default: empty signature must be rejected (impersonation guard)")
 	}

@@ -8,8 +8,8 @@
 // backend/internal/auth/login_challenge.go — any divergence makes the signature
 // fail verification. See docs/planning/MEMBA_AAA_A2A3_SIGNBYTES_DESIGN.md §5 (A2).
 
-// CLIENT_MAGIC is the anti-phishing intent string; it must equal the backend
-// auth.ClientMagic and is the memo prefix of the login challenge.
+// CLIENT_MAGIC is the kind of the TokenRequestInfo; it must equal the backend
+// auth.ClientMagic. The memo the user signs names the site domain instead.
 export const CLIENT_MAGIC = "Login to Memba Multisig Service"
 
 // Sentinel realm/func — intentionally never deployed, so the challenge can never be
@@ -17,11 +17,20 @@ export const CLIENT_MAGIC = "Login to Memba Multisig Service"
 export const LOGIN_PKG_PATH = "gno.land/r/memba/login"
 export const LOGIN_FUNC = "ProveKeyOwnership"
 
-// loginChallengeMemo binds the signature to one server challenge (anti-replay) and
-// shows readable intent in the wallet prompt. Must match backend LoginChallengeMemo:
-// `${ClientMagic} | nonce: ${base64(nonce)}`.
-export function loginChallengeMemo(nonceBase64: string): string {
-    return `${CLIENT_MAGIC} | nonce: ${nonceBase64}`
+// loginDomain is the site the user signs in to, as the login memo names it: the
+// page host with its port, as window.location.host reports it. The backend
+// accepts only the domains listed in MEMBA_LOGIN_DOMAINS.
+export function loginDomain(): string {
+    return window.location.host.toLowerCase()
+}
+
+// loginChallengeMemo names the site domain, so the wallet prompt shows where the
+// user signs in (a hint the user compares with the address bar; the server does
+// not check the page origin, so a relay page can copy the memo), and
+// binds the signature to one server challenge (anti-replay). Must match backend
+// LoginChallengeMemo: `Login to ${domain} | nonce: ${base64(nonce)}`.
+export function loginChallengeMemo(domain: string, nonceBase64: string): string {
+    return `Login to ${domain} | nonce: ${nonceBase64}`
 }
 
 // adenaPubKeyToJSON converts the pubkey from Adena's sign response
@@ -114,6 +123,7 @@ export function buildLoginChallengeDoc(
     chainId: string,
     address: string,
     nonceBase64: string,
+    domain: string,
 ): LoginChallengeDoc {
     return {
         tx: {
@@ -135,7 +145,7 @@ export function buildLoginChallengeDoc(
             // irrelevant, but must match the backend's LoginChallengeSignBytes. See §9.
             fee: { gas_wanted: "0", gas_fee: "1ugnot" },
             signatures: null,
-            memo: loginChallengeMemo(nonceBase64),
+            memo: loginChallengeMemo(domain, nonceBase64),
         },
         chainId,
         accountNumber: "0",
