@@ -1,9 +1,11 @@
 package auth
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cosmos/cosmos-sdk/crypto/keys/secp256k1"
@@ -112,6 +114,10 @@ type WalletDocument interface {
 	// address derived from pub) on chainID. It returns ErrInvalidWalletSignature
 	// when it does not.
 	verify(pub *secp256k1.PubKey, signer, chainID string, sig []byte) error
+	// nonce is the single-use challenge nonce the document binds: the one
+	// consumed when the proof is accepted. It comes from the document, so the
+	// nonce consumed is always the nonce signed.
+	nonce() []byte
 }
 
 // LoginMemoDocument is the direct login's document: the sentinel sign-doc
@@ -126,23 +132,55 @@ func (d LoginMemoDocument) verify(pub *secp256k1.PubKey, signer, chainID string,
 	return err
 }
 
+func (d LoginMemoDocument) nonce() []byte { return d.Nonce }
+
 // SignDataDocument is a gno sign-data document (SignDataPayload) whose origin,
 // purpose and data the server fixed. Signed is the document as the wallet
-// returned it: it must be a rendering of exactly that document.
+// returned it: it must be a rendering of exactly that document. Data binds
+// Nonce by exactly one line SignDataNonceLine(Nonce); a document whose data
+// does not is refused, so the nonce consumed is the nonce signed.
 type SignDataDocument struct {
 	Origin  string
 	Purpose string
 	Data    string
+	Nonce   []byte
 	Signed  []byte
 }
 
+// SignDataNonceLine is the line of a sign-data document's data that binds
+// nonce: "nonce=" and the nonce in unpadded base64url.
+func SignDataNonceLine(nonce []byte) string {
+	return "nonce=" + base64.RawURLEncoding.EncodeToString(nonce)
+}
+
+func (d SignDataDocument) nonce() []byte { return d.Nonce }
+
 func (d SignDataDocument) verify(pub *secp256k1.PubKey, signer, chainID string, sig []byte) error {
+	if !bindsNonce(d.Data, d.Nonce) {
+		return ErrInvalidWalletSignature
+	}
 	want := SignedData{ChainID: chainID, Origin: d.Origin, Purpose: d.Purpose, Signer: signer, Data: d.Data}
 	got, err := VerifySignData(d.Signed, pub, sig)
 	if err != nil || got != want {
 		return ErrInvalidWalletSignature
 	}
 	return nil
+}
+
+// bindsNonce reports whether data has exactly one "nonce=" line, and that
+// line is SignDataNonceLine(nonce).
+func bindsNonce(data string, nonce []byte) bool {
+	found := false
+	for line := range strings.SplitSeq(data, "\n") {
+		if !strings.HasPrefix(line, "nonce=") {
+			continue
+		}
+		if found || line != SignDataNonceLine(nonce) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
 
 // WalletProof is a signature by a Gno wallet key over a document the server
@@ -157,9 +195,7 @@ type WalletProof struct {
 	ExpectedAddress string
 	// ChainID the proof is for; checked against the policy.
 	ChainID string
-	// Nonce is the challenge nonce the document binds, consumed on success
-	// until NonceExpiresAt.
-	Nonce          []byte
+	// NonceExpiresAt is how long the document's nonce stays consumed.
 	NonceExpiresAt time.Time
 	Document       WalletDocument
 }
@@ -183,14 +219,14 @@ func VerifyWalletProof(p WalletProof, policy LoginPolicy) (WalletIdentity, error
 	if err != nil {
 		return WalletIdentity{}, err
 	}
-	if err := policy.consumeChallenge(p.Nonce, p.NonceExpiresAt); err != nil {
+	if err := policy.consumeChallenge(p.Document.nonce(), p.NonceExpiresAt); err != nil {
 		return WalletIdentity{}, err
 	}
 	return id, nil
 }
 
 // CheckWalletProof is VerifyWalletProof without consuming the nonce: for a
-// caller that consumes p.Nonce itself, in the transaction that acts on the
+// caller that consumes the document's nonce itself, in the transaction that acts on the
 // login, so that a failure of that transaction leaves the nonce usable.
 func CheckWalletProof(p WalletProof, policy LoginPolicy) (WalletIdentity, error) {
 	return checkWalletSignature(p, policy)
@@ -201,7 +237,7 @@ func checkWalletSignature(p WalletProof, policy LoginPolicy) (WalletIdentity, er
 	if policy.ConsumeNonce == nil {
 		return WalletIdentity{}, errors.New("login nonce store not configured")
 	}
-	if p.PubKey == nil || p.Document == nil || len(p.Nonce) == 0 {
+	if p.PubKey == nil || p.Document == nil || len(p.Document.nonce()) == 0 {
 		return WalletIdentity{}, errors.New("incomplete wallet proof")
 	}
 	if err := policy.CheckChain(p.ChainID); err != nil {

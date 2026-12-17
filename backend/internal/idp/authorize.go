@@ -127,7 +127,8 @@ func boundedText(v string) bool {
 }
 
 // authorize serves the signing page for a valid request, and an error page
-// (never a redirect) for any other.
+// (never a redirect) for an invalid one. A valid request with prompt=none is
+// sent back to its registered redirect URI with an error.
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if !s.allowIP(r, PageBucket) {
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
@@ -142,6 +143,19 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		slog.Info("idp: authorize refused", "reason", err.Error())
 		s.page.errorPage(w, http.StatusBadRequest)
+		return
+	}
+	if prompts := strings.Fields(r.URL.Query().Get("prompt")); slices.Contains(prompts, "none") {
+		// Every login needs a wallet signature: a silent login cannot
+		// succeed, so the client gets login_required (OIDC Core 3.1.2.6),
+		// or invalid_request when none comes with another value (3.1.2.1),
+		// on its registered redirect URI, which parseAuthorize checked.
+		code := "login_required"
+		if len(prompts) > 1 {
+			code = "invalid_request"
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, redirectWith(req.RedirectURI, url.Values{"error": {code}, "state": {req.State}}), http.StatusFound)
 		return
 	}
 	s.page.signingPage(w, pageData{Query: r.URL.RawQuery, Origin: s.cfg.Issuer, MembaSession: req.Scopes == scopeMembaSession})
@@ -276,10 +290,19 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: TxCookie, Value: cookie, Path: "/", MaxAge: int((RequestLifetime + CancelGrace) / time.Second),
+		Name: txCookieName(id), Value: cookie, Path: "/", MaxAge: int((RequestLifetime + CancelGrace) / time.Second),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
 	writeJSON(w, http.StatusOK, startResponse{RequestID: id, Payload: payload, ExpiresIn: int(RequestLifetime / time.Second)})
+}
+
+// clearTxCookie expires the cookie of attempt id once the attempt is over,
+// so that a browser does not carry one cookie per past attempt.
+func clearTxCookie(w http.ResponseWriter, id string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: txCookieName(id), Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
+	})
 }
 
 // authRequest is a stored sign-in attempt.
@@ -291,8 +314,11 @@ type authRequest struct {
 
 // requestFor loads the attempt id and checks it belongs to this browser.
 func (s *Server) requestFor(r *http.Request, id string) (authRequest, int, string) {
-	c, err := r.Cookie(TxCookie)
-	if err != nil || !tokenRE.MatchString(id) || !tokenRE.MatchString(c.Value) {
+	if !tokenRE.MatchString(id) {
+		return authRequest{}, http.StatusBadRequest, errInvalidRequest
+	}
+	c, err := r.Cookie(txCookieName(id))
+	if err != nil || !tokenRE.MatchString(c.Value) {
 		return authRequest{}, http.StatusBadRequest, errInvalidRequest
 	}
 	var a authRequest
@@ -365,9 +391,8 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 		Signature:       proof.Signature,
 		ExpectedAddress: a.Address,
 		ChainID:         a.ChainID,
-		Nonce:           nonce,
 		NonceExpiresAt:  expiresAt,
-		Document:        auth.SignDataDocument{Origin: s.cfg.Issuer, Purpose: Purpose, Data: a.Payload, Signed: proof.Signed},
+		Document:        auth.SignDataDocument{Origin: s.cfg.Issuer, Purpose: Purpose, Data: a.Payload, Nonce: nonce, Signed: proof.Signed},
 	}, s.deps.WalletPolicy(r.Context()))
 	if err != nil {
 		slog.Info("idp: proof refused", "request", a.ID, "error", err.Error())
@@ -389,6 +414,7 @@ func (s *Server) complete(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, errServer)
 		return
 	}
+	clearTxCookie(w, a.ID)
 	writeJSON(w, http.StatusOK, redirectResponse{RedirectURI: redirectWith(a.RedirectURI, url.Values{"code": {codeValue}, "state": {a.State}})})
 }
 
@@ -476,6 +502,7 @@ func (s *Server) cancel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, errRequestFinished)
 		return
 	}
+	clearTxCookie(w, a.ID)
 	writeJSON(w, http.StatusOK, redirectResponse{RedirectURI: redirectWith(a.RedirectURI, url.Values{"error": {"access_denied"}, "state": {a.State}})})
 }
 

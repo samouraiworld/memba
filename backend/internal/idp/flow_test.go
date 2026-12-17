@@ -185,7 +185,7 @@ func TestStartPayloadAndCookie(t *testing.T) {
 	}
 
 	setCookie := s.resp.Header().Get("Set-Cookie")
-	for _, attr := range []string{TxCookie + "=", "Path=/", "Max-Age=420", "HttpOnly", "Secure", "SameSite=Lax"} {
+	for _, attr := range []string{txCookieName(s.id) + "=", "Path=/", "Max-Age=420", "HttpOnly", "Secure", "SameSite=Lax"} {
 		if !strings.Contains(setCookie, attr) {
 			t.Fatalf("Set-Cookie %q lacks %s", setCookie, attr)
 		}
@@ -662,10 +662,12 @@ func TestCookieBinding(t *testing.T) {
 	proof := w.signPayload(t, testChain, s.payload)
 
 	for name, m := range map[string][]func(*http.Request){
-		"no cookie":                {},
-		"another attempt's cookie": {withCookie(other.cookie)},
-		"a forged cookie":          {withCookie(strings.Repeat("A", 43))},
-		"a malformed cookie":       {withCookie("x")},
+		"no cookie":                          {},
+		"another attempt's cookie":           {withCookie(s.id, other.cookie)},
+		"another attempt's cookie, own name": {withCookie(other.id, other.cookie)},
+		"own cookie under another name":      {withCookie(other.id, s.cookie)},
+		"a forged cookie":                    {withCookie(s.id, strings.Repeat("A", 43))},
+		"a malformed cookie":                 {withCookie(s.id, "x")},
 	} {
 		if r := h.postJSON("/v1/authorize/complete", completeRequest{RequestID: s.id, Proof: proof}, m...); r.Code != http.StatusBadRequest {
 			t.Fatalf("complete with %s: %d", name, r.Code)
@@ -678,6 +680,84 @@ func TestCookieBinding(t *testing.T) {
 		t.Fatal("a cookie mismatch consumed the nonce")
 	}
 	redirectParams(t, h.complete(s, proof))
+}
+
+// Two attempts started in two tabs of one browser each keep their own
+// cookie: the browser sends both, and each attempt completes.
+func TestTwoTabs(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	w := newWallet(t)
+	first := h.start(w, true)
+	second := h.start(w, true)
+	both := []func(*http.Request){withCookie(first.id, first.cookie), withCookie(second.id, second.cookie)}
+	for _, s := range []started{second, first} {
+		proof := w.signPayload(t, testChain, s.payload)
+		r := h.postJSON("/v1/authorize/complete", completeRequest{RequestID: s.id, Proof: proof}, both...)
+		if r.Code != http.StatusOK {
+			t.Fatalf("complete %s: %d %s", s.id, r.Code, r.Body)
+		}
+		redirectParams(t, r)
+	}
+}
+
+// A finished attempt expires its own cookie, on complete and on cancel, so a
+// browser does not carry one cookie per past attempt.
+func TestTxCookieClearedWhenDone(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	w := newWallet(t)
+	cleared := func(r *httptest.ResponseRecorder, id string) bool {
+		for _, c := range r.Result().Cookies() {
+			if c.Name == txCookieName(id) && c.MaxAge < 0 && c.Value == "" && c.Path == "/" && c.Secure && c.HttpOnly {
+				return true
+			}
+		}
+		return false
+	}
+	done := h.start(w, true)
+	if r := h.complete(done, w.signPayload(t, testChain, done.payload)); r.Code != http.StatusOK || !cleared(r, done.id) {
+		t.Fatalf("complete: %d, cookie cleared %v", r.Code, cleared(r, done.id))
+	}
+	canceled := h.start(w, true)
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: canceled.id}, withCookie(canceled.id, canceled.cookie)); r.Code != http.StatusOK || !cleared(r, canceled.id) {
+		t.Fatalf("cancel: %d, cookie cleared %v", r.Code, cleared(r, canceled.id))
+	}
+	refused := h.start(w, true)
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: refused.id}); r.Code != http.StatusBadRequest || len(r.Result().Cookies()) != 0 {
+		t.Fatalf("a refused cancel touched cookies: %d", r.Code)
+	}
+}
+
+// prompt=none cannot be met (every login needs a signature): a valid request
+// is sent back to its redirect URI with login_required and its state; an
+// invalid one still gets the error page, never a redirect.
+func TestPromptNone(t *testing.T) {
+	h := newHarness(t, testConfig(t), nil)
+	q := authorizeQuery(newPKCE(t), true)
+	q.Set("prompt", "none")
+	r := h.req(http.MethodGet, "/authorize?"+q.Encode(), "", "")
+	if r.Code != http.StatusFound {
+		t.Fatalf("prompt=none: %d", r.Code)
+	}
+	loc, err := url.Parse(r.Header().Get("Location"))
+	if err != nil || !strings.HasPrefix(r.Header().Get("Location"), testRedirect+"?") {
+		t.Fatalf("Location %q", r.Header().Get("Location"))
+	}
+	if loc.Query().Get("error") != "login_required" || loc.Query().Get("state") != q.Get("state") || loc.Query().Get("code") != "" {
+		t.Fatalf("Location query %v", loc.Query())
+	}
+	q.Set("prompt", "none login")
+	if r := h.req(http.MethodGet, "/authorize?"+q.Encode(), "", ""); r.Code != http.StatusFound || !strings.Contains(r.Header().Get("Location"), "error=invalid_request") {
+		t.Fatalf("prompt=none login: %d %q", r.Code, r.Header().Get("Location"))
+	}
+	q.Set("prompt", "login")
+	if r := h.req(http.MethodGet, "/authorize?"+q.Encode(), "", ""); r.Code != http.StatusOK {
+		t.Fatalf("prompt=login: %d", r.Code)
+	}
+	q.Set("prompt", "none")
+	q.Set("redirect_uri", "https://evil.example/cb")
+	if r := h.req(http.MethodGet, "/authorize?"+q.Encode(), "", ""); r.Code != http.StatusBadRequest || r.Header().Get("Location") != "" {
+		t.Fatalf("prompt=none with a bad redirect URI: %d %q", r.Code, r.Header().Get("Location"))
+	}
 }
 
 // A request expires 120 s after start: complete is refused from expires_at on
@@ -695,7 +775,7 @@ func TestExpiredRequest(t *testing.T) {
 	if h.count(`SELECT COUNT(*) FROM adena_used_nonces`)+h.count(`SELECT COUNT(*) FROM idp_codes`)+h.count(`SELECT COUNT(*) FROM idp_pending_sessions`) != 0 {
 		t.Fatal("an expired request consumed a nonce or issued something")
 	}
-	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)))
+	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)))
 	if params.Get("error") != "access_denied" || params.Get("state") != testState {
 		t.Fatalf("cancel after expiry: %v", params)
 	}
@@ -887,7 +967,7 @@ func TestCancelAfterExpiry(t *testing.T) {
 	s := h.start(w, true)
 	var maxAge int
 	for _, c := range s.resp.Result().Cookies() {
-		if c.Name == TxCookie {
+		if c.Name == txCookieName(s.id) {
 			maxAge = c.MaxAge
 		}
 	}
@@ -900,7 +980,7 @@ func TestCancelAfterExpiry(t *testing.T) {
 	if err := h.srv.Prune(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)))
+	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)))
 	if params.Get("error") != "access_denied" || params.Get("state") != testState {
 		t.Fatalf("timeout cancel: %v", params)
 	}
@@ -915,7 +995,7 @@ func TestCancelAfterExpiry(t *testing.T) {
 	if err := h.srv.Prune(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)); r.Code != http.StatusOK {
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)); r.Code != http.StatusOK {
 		t.Fatalf("cancel after expired_request: %d %s", r.Code, r.Body)
 	}
 
@@ -935,7 +1015,7 @@ func TestCancel(t *testing.T) {
 	h := newHarness(t, testConfig(t), nil)
 	w := newWallet(t)
 	s := h.start(w, true)
-	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)))
+	params := redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)))
 	if params.Get("error") != "access_denied" || params.Get("state") != testState || params.Has("code") {
 		t.Fatalf("cancel params %v", params)
 	}
@@ -945,7 +1025,7 @@ func TestCancel(t *testing.T) {
 	if r := h.complete(s, w.signPayload(t, testChain, s.payload)); r.Code != http.StatusBadRequest {
 		t.Fatalf("complete after cancel: %d", r.Code)
 	}
-	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)); r.Code != http.StatusBadRequest {
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)); r.Code != http.StatusBadRequest {
 		t.Fatalf("second cancel: %d", r.Code)
 	}
 	if h.count(`SELECT COUNT(*) FROM idp_pending_sessions`)+h.count(`SELECT COUNT(*) FROM idp_codes`)+h.count(`SELECT COUNT(*) FROM adena_used_nonces`) != 0 {
@@ -954,7 +1034,7 @@ func TestCancel(t *testing.T) {
 
 	// A signed attempt cannot be cancelled into access_denied.
 	s, _ = h.login(w, true)
-	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)); r.Code != http.StatusBadRequest {
+	if r := h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)); r.Code != http.StatusBadRequest {
 		t.Fatalf("cancel after complete: %d", r.Code)
 	}
 }

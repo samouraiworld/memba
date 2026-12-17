@@ -39,6 +39,7 @@ const (
 type fakeKeycloak struct {
 	t      *testing.T
 	srv    *httptest.Server
+	srvMux *http.ServeMux
 	issuer string
 
 	mu      sync.Mutex
@@ -52,6 +53,9 @@ type fakeKeycloak struct {
 	// discoveryGate, if set before the first request, holds discovery
 	// until it is closed.
 	discoveryGate chan struct{}
+	// discoveryHook, if set before the first request, may change the
+	// discovery document or answer the request itself (it then returns true).
+	discoveryHook func(http.ResponseWriter, map[string]any) bool
 }
 
 func newFakeKeycloak(t *testing.T) *fakeKeycloak {
@@ -67,13 +71,17 @@ func newFakeKeycloak(t *testing.T) *fakeKeycloak {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{
+		doc := map[string]any{
 			"issuer":                                f.issuer,
 			"authorization_endpoint":                f.issuer + "/protocol/openid-connect/auth",
 			"token_endpoint":                        f.issuer + "/protocol/openid-connect/token",
 			"jwks_uri":                              f.issuer + "/protocol/openid-connect/certs",
 			"id_token_signing_alg_values_supported": []string{"RS256", "ES256", "HS256", "none"},
-		})
+		}
+		if f.discoveryHook != nil && f.discoveryHook(w, doc) {
+			return
+		}
+		writeJSON(w, http.StatusOK, doc)
 	})
 	mux.HandleFunc(kcRealmPath+"/protocol/openid-connect/certs", func(w http.ResponseWriter, _ *http.Request) {
 		f.jwksHits.Add(1)
@@ -85,6 +93,7 @@ func newFakeKeycloak(t *testing.T) *fakeKeycloak {
 		defer f.mu.Unlock()
 		writeJSON(w, http.StatusOK, jose.JSONWebKeySet{Keys: f.public})
 	})
+	f.srvMux = mux
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
 	f.issuer = f.srv.URL + kcRealmPath
@@ -683,6 +692,200 @@ func TestWalletSessionStaleKeys(t *testing.T) {
 	}
 }
 
+// A stale key set is used while the JWKS is down for keycloakKeyStaleLimit
+// past keycloakKeyMaxAge, not longer: then the exchange is unavailable and
+// the pending session is not spent.
+func TestWalletSessionStaleKeyLimit(t *testing.T) {
+	e := newWSEnv(t)
+	id := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); err != nil {
+		t.Fatal(err)
+	}
+	e.kc.jwksDown.Store(true)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyMaxAge + keycloakKeyStaleLimit - time.Minute)
+	within := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(within))); err != nil {
+		t.Fatalf("stale key within the limit: %v", err)
+	}
+	e.h.clock.t = e.h.clock.t.Add(time.Minute)
+	past := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(past))); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("stale key past the limit: want unavailable, got %v", err)
+	}
+	if e.status(past) != "pending" {
+		t.Fatalf("row %s", e.status(past))
+	}
+	e.kc.jwksDown.Store(false)
+	e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(past))); err != nil {
+		t.Fatalf("after the JWKS is back: %v", err)
+	}
+}
+
+// A JWKS with no usable key is the realm removing every key: the cached keys
+// are dropped at once (fail closed), the exchange is unavailable and the
+// pending session is not spent, until a fetch finds a key again.
+func TestWalletSessionEmptyJWKS(t *testing.T) {
+	t.Run("cached set dropped", func(t *testing.T) {
+		e := newWSEnv(t)
+		id := e.pending("pending", PendingSessionLifetime)
+		if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); err != nil {
+			t.Fatal(err)
+		}
+		e.kc.unpublish("rsa-1")
+		e.kc.unpublish("ec-1")
+		e.h.clock.t = e.h.clock.t.Add(keycloakKeyMaxAge)
+		next := e.pending("pending", PendingSessionLifetime)
+		if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(next))); connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("a key the realm removed with all others: want unavailable, got %v", err)
+		}
+		e.h.clock.t = e.h.clock.t.Add(time.Second)
+		if _, err := e.mint(e.kc.sign("ec-1", e.goodClaims(next))); connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("within the refetch pause: want unavailable, got %v", err)
+		}
+		if e.kc.jwksHits.Load() != 2 || e.status(next) != "pending" {
+			t.Fatalf("jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(next))
+		}
+		e.kc.addKey("rsa-3", jose.RS256, true)
+		e.h.clock.t = e.h.clock.t.Add(keycloakKeyRefetch)
+		if _, err := e.mint(e.kc.sign("rsa-3", e.goodClaims(next))); err != nil {
+			t.Fatalf("after the realm publishes a key: %v", err)
+		}
+	})
+	t.Run("no cached set", func(t *testing.T) {
+		e := newWSEnv(t)
+		e.kc.unpublish("rsa-1")
+		e.kc.unpublish("ec-1")
+		id := e.pending("pending", PendingSessionLifetime)
+		if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); connect.CodeOf(err) != connect.CodeUnavailable {
+			t.Fatalf("want unavailable, got %v", err)
+		}
+		if e.status(id) != "pending" {
+			t.Fatalf("row %s", e.status(id))
+		}
+	})
+}
+
+// Discovery is refused, so the exchange is unavailable, when its jwks_uri
+// leaves the issuer's origin, when it names another issuer, when it is
+// larger than maxDiscoveryBody, or when the realm answers with a redirect,
+// which is never followed.
+func TestWalletSessionDiscoveryChecks(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Error("a request left the realm's origin")
+		w.WriteHeader(http.StatusTeapot)
+	}))
+	defer other.Close()
+	cases := map[string]func(*fakeKeycloak) func(http.ResponseWriter, map[string]any) bool{
+		"jwks_uri on another host": func(*fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = other.URL + kcRealmPath + "/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri on another scheme": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = strings.Replace(f.issuer, "http://", "https://", 1) + "/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri with user info": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = strings.Replace(f.issuer, "http://", "http://u:p@", 1) + "/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri of another realm": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = f.srv.URL + "/realms/other/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri with a dot segment": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = f.issuer + "/../other/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri with an escaped dot segment": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = f.issuer + "/%2e%2e/other/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"jwks_uri with a query": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = f.issuer + "/protocol/openid-connect/certs?realm=other"
+				return false
+			}
+		},
+		"jwks_uri is the issuer path's sibling": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["jwks_uri"] = f.issuer + "-evil/protocol/openid-connect/certs"
+				return false
+			}
+		},
+		"no jwks_uri": func(*fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				delete(doc, "jwks_uri")
+				return false
+			}
+		},
+		"other issuer": func(f *fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["issuer"] = f.issuer + "/"
+				return false
+			}
+		},
+		"oversized": func(*fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(_ http.ResponseWriter, doc map[string]any) bool {
+				doc["padding"] = strings.Repeat("x", maxDiscoveryBody)
+				return false
+			}
+		},
+		"redirect": func(*fakeKeycloak) func(http.ResponseWriter, map[string]any) bool {
+			return func(w http.ResponseWriter, _ map[string]any) bool {
+				w.Header().Set("Location", other.URL+kcRealmPath+"/.well-known/openid-configuration")
+				w.WriteHeader(http.StatusFound)
+				return true
+			}
+		},
+	}
+	for name, hook := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newWSEnv(t)
+			e.kc.discoveryHook = hook(e.kc)
+			id := e.pending("pending", PendingSessionLifetime)
+			if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); connect.CodeOf(err) != connect.CodeUnavailable {
+				t.Fatalf("want unavailable, got %v", err)
+			}
+			if e.kc.jwksHits.Load() != 0 || e.status(id) != "pending" {
+				t.Fatalf("jwks fetched %d times, row %s", e.kc.jwksHits.Load(), e.status(id))
+			}
+		})
+	}
+}
+
+// A JWKS answered with a redirect is a failed fetch: the redirect is not
+// followed.
+func TestWalletSessionJWKSRedirectNotFollowed(t *testing.T) {
+	e := newWSEnv(t)
+	e.kc.discoveryHook = func(_ http.ResponseWriter, doc map[string]any) bool {
+		doc["jwks_uri"] = e.kc.issuer + "/moved-certs"
+		return false
+	}
+	e.kc.srvMux.HandleFunc(kcRealmPath+"/moved-certs", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, e.kc.issuer+"/protocol/openid-connect/certs", http.StatusFound)
+	})
+	id := e.pending("pending", PendingSessionLifetime)
+	if _, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(id))); connect.CodeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("want unavailable, got %v", err)
+	}
+	if e.kc.jwksHits.Load() != 0 {
+		t.Fatal("the JWKS redirect was followed")
+	}
+}
+
 // A slow discovery holds no request past its own context: callers wait on
 // one shared discovery and give up (unavailable) when their context ends.
 func TestWalletSessionSlowDiscoveryHonoursContext(t *testing.T) {
@@ -956,7 +1159,7 @@ func TestWalletSessionAfterCancelOrTimeout(t *testing.T) {
 	e := newWSEnv(t)
 	h := e.h
 	s := h.start(e.w, true)
-	redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.cookie)))
+	redirectParams(t, h.postJSON("/v1/authorize/cancel", cancelRequest{RequestID: s.id}, withCookie(s.id, s.cookie)))
 	_, err := e.mint(e.kc.sign("rsa-1", e.goodClaims(s.id)))
 	wantDenied(t, err)
 	if h.count(`SELECT COUNT(*) FROM idp_pending_sessions`) != 0 {

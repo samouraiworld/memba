@@ -60,8 +60,13 @@ const (
 	TokenClientBucket = "idp-token-client"
 )
 
-// TxCookie binds a sign-in attempt to the browser that started it.
+// TxCookie is the name prefix of the cookies that bind sign-in attempts to
+// the browser that started them: one cookie per attempt (txCookieName), so
+// that two attempts in two tabs of one browser do not overwrite each other.
 const TxCookie = "__Host-memba_idp_tx"
+
+// txCookieName is the name of the cookie that binds attempt id.
+func txCookieName(id string) string { return TxCookie + "_" + sha256Hex(id)[:16] }
 
 // Purpose is the sign-data purpose of the login proof.
 const Purpose = "samourai-oidc-login"
@@ -174,20 +179,31 @@ func (s *Server) isIssuerHost(host string) bool {
 	return normalizeHost(host, s.cfg.Issuer) == s.cfg.issuerHost
 }
 
-func normalizeHost(host, issuer string) string {
+// normalizeHost writes a Host header or URL host for origin (a URL whose
+// scheme decides the default port) in one form: lowercase, no trailing dot,
+// no default port, an IPv6 address in brackets.
+func normalizeHost(host, origin string) string {
 	host = strings.ToLower(host)
-	if h, port, err := net.SplitHostPort(host); err == nil {
-		if (port == "443" && strings.HasPrefix(issuer, "https://")) || (port == "80" && strings.HasPrefix(issuer, "http://")) {
-			host = h
-			if strings.Contains(h, ":") {
-				host = "[" + h + "]"
-			}
+	h, port, err := net.SplitHostPort(host)
+	if err != nil {
+		return strings.TrimSuffix(host, ".")
+	}
+	h = strings.TrimSuffix(h, ".")
+	if (port == "443" && strings.HasPrefix(origin, "https://")) || (port == "80" && strings.HasPrefix(origin, "http://")) {
+		if strings.Contains(h, ":") {
+			return "[" + h + "]"
 		}
+		return h
 	}
-	if h, port, err := net.SplitHostPort(host); err == nil {
-		return strings.TrimSuffix(h, ".") + ":" + port
+	return net.JoinHostPort(h, port)
+}
+
+// hostName is a normalizeHost result without its port.
+func hostName(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		return h
 	}
-	return strings.TrimSuffix(host, ".")
+	return strings.Trim(host, "[]")
 }
 
 // loopbackRemote reports whether a connection's RemoteAddr is a loopback IP.

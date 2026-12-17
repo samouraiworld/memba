@@ -480,7 +480,6 @@ func MakeToken(
 					Signature:    sig,
 					Bech32Prefix: prefix,
 					ChainID:      effectiveChainID,
-					Nonce:        info.Challenge.GetNonce(),
 					Document:     LoginMemoDocument{Domains: policy.domains(), Nonce: info.Challenge.GetNonce()},
 				}, policy)
 			}

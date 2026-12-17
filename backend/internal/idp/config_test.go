@@ -96,6 +96,21 @@ func TestProductionConfigErrors(t *testing.T) {
 		"issuer host is a login domain": {map[string]string{
 			IssuerEnv: "https://login.memba.club", "MEMBA_LOGIN_DOMAINS": "memba.club,login.memba.club",
 		}, "API or CORS host"},
+		"issuer host is a login domain in another form": {map[string]string{
+			IssuerEnv: "https://login.memba.club", "MEMBA_LOGIN_DOMAINS": "LOGIN.memba.club.:443",
+		}, "API or CORS host"},
+		"issuer host is a CORS host on another port": {map[string]string{
+			IssuerEnv: "https://login.memba.club", "CORS_ORIGINS": "https://memba.club,https://login.memba.club:8443",
+		}, "API or CORS host"},
+		"issuer on another port of a login domain": {map[string]string{
+			IssuerEnv: "https://login.memba.club:8443", "MEMBA_LOGIN_DOMAINS": "login.memba.club",
+		}, "API or CORS host"},
+		"Keycloak issuer on IdP host, default port": {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example:443/realms/samourai-app"}, "IdP issuer host"},
+		"Keycloak issuer on IdP host, other port":   {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example:8443/realms/samourai-app"}, "IdP issuer host"},
+		"Keycloak issuer on IdP host, trailing dot": {map[string]string{KeycloakIssuerEnv: "https://wallet-idp.example./realms/samourai-app"}, "IdP issuer host"},
+		"issuer host is a CORS origin with its default port": {map[string]string{
+			IssuerEnv: "https://login.memba.club", "CORS_ORIGINS": "https://memba.club,https://login.memba.club:443",
+		}, "API or CORS host"},
 		"previous key with a private part": {map[string]string{PreviousKeysEnv: privateJWKs(t)}, PreviousKeysEnv},
 		"previous key reusing the kid":     {map[string]string{PreviousKeysEnv: publicJWKs(t, testKID)}, PreviousKeysEnv},
 		"previous keys not JSON":           {map[string]string{PreviousKeysEnv: "{"}, PreviousKeysEnv},
@@ -110,6 +125,32 @@ func TestProductionConfigErrors(t *testing.T) {
 				t.Fatal("ConfigFromEnv accepted it in production")
 			}
 		})
+	}
+}
+
+// normalizeHost writes one host in one form, IPv6 included: a Host header
+// with the default port, upper case or a trailing dot still matches the
+// issuer host, and an IPv6 host keeps its brackets.
+func TestNormalizeHost(t *testing.T) {
+	cases := []struct{ host, origin, want string }{
+		{"wallet-idp.example", "https://wallet-idp.example", "wallet-idp.example"},
+		{"Wallet-IdP.example.:443", "https://wallet-idp.example", "wallet-idp.example"},
+		{"wallet-idp.example:8443", "https://wallet-idp.example", "wallet-idp.example:8443"},
+		{"wallet-idp.example:80", "https://wallet-idp.example", "wallet-idp.example:80"},
+		{"localhost:80", "http://localhost", "localhost"},
+		{"[::1]:8090", "http://[::1]:8090", "[::1]:8090"},
+		{"[::1]:80", "http://[::1]", "[::1]"},
+		{"[::1]", "http://[::1]", "[::1]"},
+		{"[2001:DB8::1]:443", "https://[2001:db8::1]", "[2001:db8::1]"},
+	}
+	for _, c := range cases {
+		if got := normalizeHost(c.host, c.origin); got != c.want {
+			t.Errorf("normalizeHost(%q, %q) = %q, want %q", c.host, c.origin, got, c.want)
+		}
+	}
+	s := &Server{cfg: Config{Issuer: "http://[::1]:8090", issuerHost: normalizeHost("[::1]:8090", "http://[::1]:8090")}}
+	if !s.isIssuerHost("[::1]:8090") {
+		t.Fatal("an IPv6 issuer does not match its own Host header")
 	}
 }
 

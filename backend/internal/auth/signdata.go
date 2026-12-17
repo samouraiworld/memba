@@ -144,7 +144,7 @@ func checkSignDataData(data string) error {
 	}
 
 	for _, r := range data {
-		if (unicode.IsControl(r) && r != '\n') || r == ' ' || r == ' ' {
+		if (unicode.IsControl(r) && r != '\n') || r == '\u2028' || r == '\u2029' {
 			return fmt.Errorf("sign-data data holds %U: no control character but the line feed, and no U+2028 or U+2029", r)
 		}
 	}

@@ -141,7 +141,7 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 	if u, err := url.Parse(raw); err != nil || auth.CheckSignDataOrigin(raw) != nil || (u.Scheme != "https" && u.Scheme != "http") {
 		bad("%s must be an http(s) origin as a browser writes it (scheme://host[:port], lowercase, no path, no trailing slash)", IssuerEnv)
 	} else {
-		cfg.issuerHost = u.Host
+		cfg.issuerHost = normalizeHost(u.Host, raw)
 		if production && u.Scheme != "https" {
 			bad("%s must be https in production", IssuerEnv)
 		}
@@ -187,7 +187,10 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 			u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(cfg.KeycloakIssuer, "?#") ||
 			strings.HasSuffix(cfg.KeycloakIssuer, "/") {
 			bad("%s must be the realm's https issuer URL exactly (https://host/realms/<realm>, no trailing slash, query or fragment)", KeycloakIssuerEnv)
-		} else if cfg.issuerHost != "" && strings.EqualFold(u.Host, cfg.issuerHost) {
+		} else if kcHost := normalizeHost(u.Host, cfg.KeycloakIssuer); cfg.issuerHost != "" &&
+			(kcHost == cfg.issuerHost || (production && hostName(kcHost) == hostName(cfg.issuerHost))) {
+			// In production also on another port: browsers share cookies
+			// across the ports of one host name.
 			bad("%s host %s is the IdP issuer host: the IdP owns that host entirely", KeycloakIssuerEnv, u.Host)
 		}
 	}
@@ -207,7 +210,9 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 		}
 		if cfg.issuerHost != "" {
 			for _, host := range apiHosts(getenv) {
-				if strings.EqualFold(host, cfg.issuerHost) {
+				// Without the port: browsers share cookies, __Host- ones
+				// included, across the ports of one host name.
+				if hostName(host) == hostName(cfg.issuerHost) {
 					bad("%s host %s is also an API or CORS host: the issuer needs a host of its own", IssuerEnv, cfg.issuerHost)
 					break
 				}
@@ -218,20 +223,22 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 }
 
 // apiHosts are the hosts the API and the app are served on: the Fly app host,
-// the CORS origins and the login domains.
+// the CORS origins and the login domains, in normalizeHost's form (login
+// domains and the Fly host as https hosts).
 func apiHosts(getenv func(string) string) []string {
 	var hosts []string
 	if app := strings.TrimSpace(getenv("FLY_APP_NAME")); app != "" {
-		hosts = append(hosts, app+".fly.dev")
+		hosts = append(hosts, normalizeHost(app+".fly.dev", "https://"))
 	}
 	for _, origin := range strings.Split(getenv("CORS_ORIGINS"), ",") {
-		if u, err := url.Parse(strings.TrimSpace(origin)); err == nil && u.Host != "" {
-			hosts = append(hosts, u.Host)
+		origin = strings.TrimSpace(origin)
+		if u, err := url.Parse(origin); err == nil && u.Host != "" {
+			hosts = append(hosts, normalizeHost(u.Host, origin))
 		}
 	}
 	for _, d := range strings.Split(getenv(auth.LoginDomainsEnv), ",") {
 		if d = strings.TrimSpace(d); d != "" {
-			hosts = append(hosts, d)
+			hosts = append(hosts, normalizeHost(d, "https://"))
 		}
 	}
 	return hosts

@@ -26,6 +26,15 @@ func (m proofNonces) consume(nonce []byte, _ time.Time) (bool, error) {
 const proofOrigin = "https://wallet-idp.example"
 const proofPurpose = "samourai-oidc-login"
 
+// testNonce is a challenge nonce, and testData sign-data data that binds it.
+var (
+	testNonce = bytes.Repeat([]byte{5}, 32)
+	testData  = bound("payload", testNonce)
+)
+
+// bound is data followed by the line that binds nonce.
+func bound(data string, nonce []byte) string { return data + "\n" + SignDataNonceLine(nonce) }
+
 type proofWallet struct {
 	priv    *secp256k1.PrivKey
 	pub     *secp256k1.PubKey
@@ -61,8 +70,8 @@ func (w proofWallet) signData(t *testing.T, d SignedData) ParsedSignDataProof {
 func signDataProof(p ParsedSignDataProof, chainID, data string, nonce []byte, expected string) WalletProof {
 	return WalletProof{
 		PubKey: p.PubKey, Signature: p.Signature, ChainID: chainID, ExpectedAddress: expected,
-		Nonce: nonce, NonceExpiresAt: time.Now().Add(time.Minute),
-		Document: SignDataDocument{Origin: proofOrigin, Purpose: proofPurpose, Data: data, Signed: p.Signed},
+		NonceExpiresAt: time.Now().Add(time.Minute),
+		Document:       SignDataDocument{Origin: proofOrigin, Purpose: proofPurpose, Data: data, Nonce: nonce, Signed: p.Signed},
 	}
 }
 
@@ -70,17 +79,17 @@ func TestVerifyWalletProof_SignDataOnceThenReplay(t *testing.T) {
 	store := proofNonces{}
 	policy := LoginPolicy{ConsumeNonce: store.consume, AcceptedChainIDs: []string{"gnoland-1"}}
 	w := newProofWallet(t)
-	nonce := bytes.Repeat([]byte{7}, 32)
-	p := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"})
+	nonce := testNonce
+	p := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData})
 
-	id, err := VerifyWalletProof(signDataProof(p, "gnoland-1", "payload", nonce, w.address), policy)
+	id, err := VerifyWalletProof(signDataProof(p, "gnoland-1", testData, nonce, w.address), policy)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if id.Address != w.address || id.UniversalAddress != w.address || id.ChainID != "gnoland-1" {
 		t.Fatalf("identity %+v", id)
 	}
-	if _, err := VerifyWalletProof(signDataProof(p, "gnoland-1", "payload", nonce, w.address), policy); !errors.Is(err, ErrChallengeUsed) {
+	if _, err := VerifyWalletProof(signDataProof(p, "gnoland-1", testData, nonce, w.address), policy); !errors.Is(err, ErrChallengeUsed) {
 		t.Fatalf("replay: %v", err)
 	}
 }
@@ -88,21 +97,21 @@ func TestVerifyWalletProof_SignDataOnceThenReplay(t *testing.T) {
 func TestVerifyWalletProof_RefusalsKeepTheNonce(t *testing.T) {
 	w := newProofWallet(t)
 	other := newProofWallet(t)
-	good := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"})
+	good := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData})
 
 	cases := map[string]WalletProof{
-		"chain outside the accepted set": signDataProof(w.signData(t, SignedData{ChainID: "test12", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"}), "test12", "payload", []byte("n"), w.address),
-		"EVM chain":                      signDataProof(good, "eip155:1", "payload", []byte("n"), w.address),
-		"key of another address":         signDataProof(good, "gnoland-1", "payload", []byte("n"), other.address),
-		"other data":                     signDataProof(good, "gnoland-1", "payload2", []byte("n"), w.address),
-		"other origin": signDataProof(w.signData(t, SignedData{ChainID: "gnoland-1", Origin: "https://evil.example", Purpose: proofPurpose, Data: "payload"}),
-			"gnoland-1", "payload", []byte("n"), w.address),
-		"other purpose": signDataProof(w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: "auth/SignIn", Data: "payload"}),
-			"gnoland-1", "payload", []byte("n"), w.address),
+		"chain outside the accepted set": signDataProof(w.signData(t, SignedData{ChainID: "test12", Origin: proofOrigin, Purpose: proofPurpose, Data: testData}), "test12", testData, testNonce, w.address),
+		"EVM chain":                      signDataProof(good, "eip155:1", testData, testNonce, w.address),
+		"key of another address":         signDataProof(good, "gnoland-1", testData, testNonce, other.address),
+		"other data":                     signDataProof(good, "gnoland-1", bound("payload2", testNonce), testNonce, w.address),
+		"other origin": signDataProof(w.signData(t, SignedData{ChainID: "gnoland-1", Origin: "https://evil.example", Purpose: proofPurpose, Data: testData}),
+			"gnoland-1", testData, testNonce, w.address),
+		"other purpose": signDataProof(w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: "auth/SignIn", Data: testData}),
+			"gnoland-1", testData, testNonce, w.address),
 		"signature by another key": func() WalletProof {
 			p := good
-			p.Signature = other.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"}).Signature
-			return signDataProof(p, "gnoland-1", "payload", []byte("n"), w.address)
+			p.Signature = other.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData}).Signature
+			return signDataProof(p, "gnoland-1", testData, testNonce, w.address)
 		}(),
 	}
 	for name, proof := range cases {
@@ -114,6 +123,33 @@ func TestVerifyWalletProof_RefusalsKeepTheNonce(t *testing.T) {
 			}
 			if len(store) != 0 {
 				t.Fatal("a refused proof consumed the nonce")
+			}
+		})
+	}
+}
+
+// The nonce consumed is the nonce the signed data binds: a proof whose data
+// binds no nonce, another nonce, or two nonces is refused and consumes none.
+func TestVerifyWalletProof_NonceBoundToData(t *testing.T) {
+	w := newProofWallet(t)
+	other := bytes.Repeat([]byte{6}, 32)
+	cases := map[string]string{
+		"no nonce line":     "payload",
+		"other nonce":       bound("payload", other),
+		"two nonce lines":   bound(bound("payload", testNonce), other),
+		"same nonce twice":  bound(testData, testNonce),
+		"nonce line suffix": testData + "x",
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			store := proofNonces{}
+			policy := LoginPolicy{ConsumeNonce: store.consume, AcceptedChainIDs: []string{"gnoland-1"}}
+			p := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: data})
+			if _, err := VerifyWalletProof(signDataProof(p, "gnoland-1", data, testNonce, w.address), policy); !errors.Is(err, ErrInvalidWalletSignature) {
+				t.Fatalf("want ErrInvalidWalletSignature, got %v", err)
+			}
+			if len(store) != 0 {
+				t.Fatal("a refused proof consumed a nonce")
 			}
 		})
 	}
@@ -139,11 +175,11 @@ func TestWalletProof_NotesCrossRejection(t *testing.T) {
 	store := proofNonces{}
 	policy := LoginPolicy{ConsumeNonce: store.consume, AcceptedChainIDs: []string{"gnoland-1"}}
 	notes := ParsedSignDataProof{Signed: notesDoc, PubKey: w.pub, Signature: notesSig}
-	if _, err := VerifyWalletProof(signDataProof(notes, "gnoland-1", "payload", []byte("n"), w.address), policy); !errors.Is(err, ErrInvalidWalletSignature) {
+	if _, err := VerifyWalletProof(signDataProof(notes, "gnoland-1", testData, testNonce, w.address), policy); !errors.Is(err, ErrInvalidWalletSignature) {
 		t.Fatalf("a Notes unlock proof logged in: %v", err)
 	}
 
-	login := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"})
+	login := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData})
 	if bytes.Equal(login.Signed, notesDoc) || w.pub.VerifySignature(notesDoc, login.Signature) {
 		t.Fatal("a login proof verifies as a Notes unlock signature")
 	}
@@ -167,18 +203,18 @@ func TestWalletProof_DocumentsDoNotCross(t *testing.T) {
 		return LoginPolicy{ConsumeNonce: store.consume, AcceptedChainIDs: []string{"gnoland-1"}}
 	}
 
-	memoProof := WalletProof{PubKey: w.pub, Signature: memoSig, ChainID: "gnoland-1", Nonce: nonce,
+	memoProof := WalletProof{PubKey: w.pub, Signature: memoSig, ChainID: "gnoland-1",
 		Document: LoginMemoDocument{Domains: []string{DefaultLoginDomain}, Nonce: nonce}}
 	if _, err := VerifyWalletProof(memoProof, policy()); err != nil {
 		t.Fatalf("the memo document through the shared path: %v", err)
 	}
 
-	asSignData := signDataProof(ParsedSignDataProof{Signed: memo, PubKey: w.pub, Signature: memoSig}, "gnoland-1", "payload", nonce, w.address)
+	asSignData := signDataProof(ParsedSignDataProof{Signed: memo, PubKey: w.pub, Signature: memoSig}, "gnoland-1", testData, nonce, w.address)
 	if _, err := VerifyWalletProof(asSignData, policy()); !errors.Is(err, ErrInvalidWalletSignature) {
 		t.Fatalf("an old memo signature passed as sign-data: %v", err)
 	}
 
-	sd := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"})
+	sd := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData})
 	memoProof.Signature = sd.Signature
 	if _, err := VerifyWalletProof(memoProof, policy()); !errors.Is(err, ErrInvalidWalletSignature) {
 		t.Fatalf("a sign-data signature passed as a memo login: %v", err)
@@ -187,7 +223,7 @@ func TestWalletProof_DocumentsDoNotCross(t *testing.T) {
 
 func TestParseSignDataProof_AdenaResponseData(t *testing.T) {
 	w := newProofWallet(t)
-	p := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: "payload"})
+	p := w.signData(t, SignedData{ChainID: "gnoland-1", Origin: proofOrigin, Purpose: proofPurpose, Data: testData})
 	raw, err := json.Marshal(NewSignDataProof(p.Signed, w.pub, p.Signature))
 	if err != nil {
 		t.Fatal(err)

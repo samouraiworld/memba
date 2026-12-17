@@ -11,9 +11,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -52,8 +54,14 @@ const (
 	// keycloakKeyMaxAge is how long a fetched key set is used before it is
 	// fetched again, so that a key the realm removed stops verifying.
 	keycloakKeyMaxAge = 10 * time.Minute
+	// keycloakKeyStaleLimit bounds how long a key set is still used after
+	// keycloakKeyMaxAge when every refresh fails: past it, the exchange is
+	// unavailable rather than trusting keys the realm may have revoked.
+	keycloakKeyStaleLimit = time.Hour
 	// maxJWKSBody bounds the JWKS read, in bytes.
 	maxJWKSBody = 1 << 20
+	// maxDiscoveryBody bounds the discovery document read, in bytes.
+	maxDiscoveryBody = 64 << 10
 )
 
 // keycloakAlgs are the only signature algorithms accepted: a realm signs ID
@@ -101,6 +109,11 @@ func newKeycloakVerifier(issuer, clientID string, client *http.Client, now func(
 	if client == nil {
 		client = &http.Client{Timeout: keycloakHTTPTimeout}
 	}
+	// Discovery and JWKS answers are taken from the realm's URLs only: a
+	// redirect is an error, never followed to another host.
+	noRedirect := *client
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	client = &noRedirect
 	algs := make([]string, len(keycloakAlgs))
 	for i, a := range keycloakAlgs {
 		algs[i] = string(a)
@@ -141,7 +154,8 @@ func (k *keycloakVerifier) realmKeySet(ctx context.Context) (*realmKeys, error) 
 
 // discover runs discovery, unless it completed already or failed less than
 // retryAfter ago. The discovery document must name exactly the configured
-// issuer (go-oidc checks it).
+// issuer, and its jwks_uri must be on the issuer's origin (scheme, host and
+// port), so https whenever the issuer is (production requires it).
 func (k *keycloakVerifier) discover() (*realmKeys, error) {
 	k.mu.Lock()
 	keys, failedAt := k.keys, k.failedAt
@@ -152,17 +166,7 @@ func (k *keycloakVerifier) discover() (*realmKeys, error) {
 	if !failedAt.IsZero() && time.Since(failedAt) < k.retryAfter {
 		return nil, fmt.Errorf("%w: discovery failed recently", auth.ErrWalletSessionUnavailable)
 	}
-	ctx, cancel := context.WithTimeout(oidc.ClientContext(context.Background(), k.client), keycloakHTTPTimeout)
-	defer cancel()
-	provider, err := oidc.NewProvider(ctx, k.issuer)
-	var meta struct {
-		JWKSURI string `json:"jwks_uri"`
-	}
-	if err == nil {
-		if err = provider.Claims(&meta); err == nil && meta.JWKSURI == "" {
-			err = errors.New("no jwks_uri")
-		}
-	}
+	jwksURI, err := k.fetchDiscovery()
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	if err != nil {
@@ -170,21 +174,95 @@ func (k *keycloakVerifier) discover() (*realmKeys, error) {
 		slog.Warn("wallet session: keycloak discovery failed", "issuer", k.issuer, "error", err)
 		return nil, fmt.Errorf("%w: discovery: %w", auth.ErrWalletSessionUnavailable, err)
 	}
-	k.keys = &realmKeys{url: meta.JWKSURI, client: k.client, now: k.now, pause: keycloakKeyRefetch, maxAge: keycloakKeyMaxAge}
+	k.keys = &realmKeys{url: jwksURI, client: k.client, now: k.now, pause: keycloakKeyRefetch, maxAge: keycloakKeyMaxAge, staleLimit: keycloakKeyStaleLimit}
 	return k.keys, nil
+}
+
+// fetchDiscovery reads the realm's discovery document, at most
+// maxDiscoveryBody bytes, and returns its jwks_uri once checked.
+func (k *keycloakVerifier) fetchDiscovery() (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), keycloakHTTPTimeout)
+	defer cancel()
+	body, err := getBounded(ctx, k.client, k.issuer+"/.well-known/openid-configuration", maxDiscoveryBody)
+	if err != nil {
+		return "", err
+	}
+	var meta struct {
+		Issuer  string `json:"issuer"`
+		JWKSURI string `json:"jwks_uri"`
+	}
+	if err := json.Unmarshal(body, &meta); err != nil {
+		return "", fmt.Errorf("discovery: %w", err)
+	}
+	if meta.Issuer != k.issuer {
+		return "", fmt.Errorf("discovery issuer %q is not %q", meta.Issuer, k.issuer)
+	}
+	if err := sameOrigin(k.issuer, meta.JWKSURI); err != nil {
+		return "", err
+	}
+	return meta.JWKSURI, nil
+}
+
+// sameOrigin checks that jwksURI is an absolute URL on issuer's origin and
+// under the issuer's path (the realm's own keys, not another realm's on the
+// same Keycloak), with no user info, query, fragment, dot segment or percent
+// escape (an escaped dot segment would pass the prefix check).
+func sameOrigin(issuer, jwksURI string) error {
+	iss, err := url.Parse(issuer)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(jwksURI)
+	if err != nil || jwksURI == "" {
+		return fmt.Errorf("jwks_uri %q is not a URL", jwksURI)
+	}
+	if u.Scheme != iss.Scheme || normalizeHost(u.Host, issuer) != normalizeHost(iss.Host, issuer) ||
+		u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" ||
+		strings.Contains(u.EscapedPath(), "%") || !strings.HasPrefix(u.EscapedPath(), iss.EscapedPath()+"/") ||
+		slices.Contains(strings.Split(u.EscapedPath(), "/"), "..") || slices.Contains(strings.Split(u.EscapedPath(), "/"), ".") {
+		return fmt.Errorf("jwks_uri %q is not under the issuer %s", jwksURI, issuer)
+	}
+	return nil
+}
+
+// getBounded GETs url with client and returns its body, which must be a 200
+// of at most limit bytes.
+func getBounded(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s: status %d", url, resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(body)) > limit {
+		return nil, fmt.Errorf("%s: body over %d bytes", url, limit)
+	}
+	return body, nil
 }
 
 // realmKeys caches the realm's signing keys by kid. A kid it does not hold,
 // or a set older than maxAge, makes it fetch the JWKS again, unless a fetch
 // started less than pause ago: the realm is then not asked. Concurrent
-// fetches are one.
+// fetches are one. When the fetch fails, a set less than maxAge+staleLimit
+// old is still used; an older one is not.
 type realmKeys struct {
-	url    string
-	client *http.Client
-	now    func() time.Time
-	pause  time.Duration
-	maxAge time.Duration
-	group  singleflight.Group
+	url        string
+	client     *http.Client
+	now        func() time.Time
+	pause      time.Duration
+	maxAge     time.Duration
+	staleLimit time.Duration
+	group      singleflight.Group
 
 	mu        sync.Mutex
 	keys      map[string]jose.JSONWebKey
@@ -202,7 +280,8 @@ type realmKeys struct {
 func (r *realmKeys) key(ctx context.Context, kid string, issuedAt time.Time) (jose.JSONWebKey, error) {
 	r.mu.Lock()
 	key, ok := r.keys[kid]
-	fresh := !r.keysAt.IsZero() && r.now().Sub(r.keysAt) < r.maxAge
+	age := r.now().Sub(r.keysAt)
+	fresh := !r.keysAt.IsZero() && age < r.maxAge
 	r.mu.Unlock()
 	if ok && fresh {
 		return key, nil
@@ -213,11 +292,11 @@ func (r *realmKeys) key(ctx context.Context, kid string, issuedAt time.Time) (jo
 		return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, ctx.Err())
 	case res := <-ch:
 		if res.Err != nil {
-			if ok {
+			if ok && age < r.maxAge+r.staleLimit && !errors.Is(res.Err, errEmptyJWKS) {
 				// A stale key is still used when the refresh fails: a realm
 				// whose JWKS is unreachable for a while must not stop every
 				// login. The price: a key the realm removed meanwhile stays
-				// accepted until a refresh succeeds.
+				// accepted until a refresh succeeds, for staleLimit at most.
 				return key, nil
 			}
 			return jose.JSONWebKey{}, fmt.Errorf("%w: jwks: %w", auth.ErrWalletSessionUnavailable, res.Err)
@@ -254,6 +333,9 @@ func (r *realmKeys) refetch() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.fetchErr = err
+	if errors.Is(err, errEmptyJWKS) {
+		r.keys, r.keysAt = keys, started
+	}
 	if err != nil {
 		slog.Warn("wallet session: keycloak jwks fetch failed", "url", r.url, "error", err)
 		return err
@@ -268,24 +350,9 @@ func (r *realmKeys) refetch() error {
 func (r *realmKeys) fetch() (map[string]jose.JSONWebKey, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), keycloakHTTPTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.url, nil)
+	body, err := getBounded(ctx, r.client, r.url, maxJWKSBody)
 	if err != nil {
 		return nil, err
-	}
-	resp, err := r.client.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("status %d", resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxJWKSBody+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(body) > maxJWKSBody {
-		return nil, errors.New("jwks too large")
 	}
 	var set struct {
 		Keys []json.RawMessage `json:"keys"`
@@ -309,8 +376,18 @@ func (r *realmKeys) fetch() (map[string]jose.JSONWebKey, error) {
 			keys[k.KeyID] = k
 		}
 	}
+	if len(keys) == 0 {
+		// The realm answered and publishes no key memba can use (all keys
+		// removed, say after a compromise): the cached keys are dropped, and
+		// the exchange is unavailable until a fetch finds a key.
+		return keys, errEmptyJWKS
+	}
 	return keys, nil
 }
+
+// errEmptyJWKS: the realm's JWKS holds no usable signing key. Unlike other
+// fetch failures, it replaces the cached keys (fail closed).
+var errEmptyJWKS = errors.New("jwks has no usable signing key")
 
 // unverifiedIssuedAt is the iat of a token whose signature is not checked
 // yet, zero if it has none. Only for choosing an error class.

@@ -139,8 +139,9 @@ func (h *harness) req(method, target, contentType string, body string, mutate ..
 	return w
 }
 
-func withCookie(value string) func(*http.Request) {
-	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: TxCookie, Value: value}) }
+// withCookie sends value as the transaction cookie of attempt id.
+func withCookie(id, value string) func(*http.Request) {
+	return func(r *http.Request) { r.AddCookie(&http.Cookie{Name: txCookieName(id), Value: value}) }
 }
 
 func (h *harness) postJSON(path string, v any, mutate ...func(*http.Request)) *httptest.ResponseRecorder {
@@ -247,7 +248,7 @@ func (h *harness) start(w wallet, membaSession bool) started {
 	}
 	var cookie string
 	for _, c := range resp.Result().Cookies() {
-		if c.Name == TxCookie {
+		if c.Name == txCookieName(out.RequestID) {
 			cookie = c.Value
 		}
 	}
@@ -259,7 +260,7 @@ func (h *harness) start(w wallet, membaSession bool) started {
 
 func (h *harness) complete(s started, proof json.RawMessage) *httptest.ResponseRecorder {
 	h.t.Helper()
-	return h.postJSON("/v1/authorize/complete", completeRequest{RequestID: s.id, Proof: proof}, withCookie(s.cookie))
+	return h.postJSON("/v1/authorize/complete", completeRequest{RequestID: s.id, Proof: proof}, withCookie(s.id, s.cookie))
 }
 
 // redirectParams reads a {redirect_uri} answer.
