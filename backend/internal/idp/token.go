@@ -189,8 +189,12 @@ func (s *Server) authenticateClient(r *http.Request) (string, bool) {
 	if !known {
 		want = strings.Repeat("0", 64) // compare anyway: same time for an unknown client
 	}
-	match := subtle.ConstantTimeCompare([]byte(sha256Hex(secret)), []byte(want)) == 1
-	return id, known && match
+	if subtle.ConstantTimeCompare([]byte(sha256Hex(secret)), []byte(want)) != 1 || !known {
+		return "", false
+	}
+	// The configured id, not the header's: they are equal, and only the
+	// configured value is used (and logged) from here on.
+	return c.ClientID, true
 }
 
 // takeCode deletes the code and returns what it held, in one statement inside

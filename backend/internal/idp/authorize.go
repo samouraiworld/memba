@@ -83,7 +83,8 @@ func (s *Server) parseAuthorize(q url.Values) (authzRequest, error) {
 	if !ok {
 		return authzRequest{}, errors.New("unknown client_id")
 	}
-	if !slices.Contains(c.RedirectURIs, q.Get("redirect_uri")) {
+	i := slices.Index(c.RedirectURIs, q.Get("redirect_uri"))
+	if i < 0 {
 		return authzRequest{}, errors.New("redirect_uri is not registered for the client")
 	}
 	scope := q.Get("scope")
@@ -107,9 +108,11 @@ func (s *Server) parseAuthorize(q url.Values) (authzRequest, error) {
 	default:
 		return authzRequest{}, fmt.Errorf("%s must be 1 or absent", membaSessionParam)
 	}
+	// RedirectURI is the registered string, equal to the query's: every
+	// redirect goes to a configured URI, never to request input.
 	return authzRequest{
 		ClientID:      c.ClientID,
-		RedirectURI:   q.Get("redirect_uri"),
+		RedirectURI:   c.RedirectURIs[i],
 		State:         q.Get("state"),
 		Nonce:         q.Get("nonce"),
 		CodeChallenge: q.Get("code_challenge"),
