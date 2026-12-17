@@ -1,0 +1,75 @@
+# End-to-end test of the Adena OIDC micro-IdP (backend/internal/idp) against a
+# real Keycloak 26.8.2: the one-signature login through Keycloak's broker, the
+# ID token refusals (wrong iss, aud, nonce, expired, unknown kid), re-login and
+# cancel (ADR-003). Only the keycloak_e2e-tagged test runs here; the backend
+# job in ci.yml runs everything else.
+
+name: Keycloak e2e
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/keycloak-e2e.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'backend/**'
+      - '.github/workflows/keycloak-e2e.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  keycloak-e2e:
+    name: Adena IdP with Keycloak 26.8.2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Keycloak 26.8.2, pinned by its multi-arch index digest (same as keycloakE2EImage in the test).
+      KEYCLOAK_IMAGE: quay.io/keycloak/keycloak:26.8.2@sha256:8671e6d0c04be1cbad611282a4f01180c548af08a2b028686b00245e90c24406
+      KEYCLOAK_URL: http://localhost:8080
+      # The realm import names the IdP at this URL; the test serves the IdP there.
+      MEMBA_E2E_IDP_URL: http://127.0.0.1:18765
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: 'backend/go.mod'
+          cache-dependency-path: backend/go.sum
+
+      # Host network: Keycloak calls the IdP's /token and /jwks on loopback,
+      # and the test's browser reaches both on loopback. The test waits for
+      # the realm to answer.
+      - name: Start Keycloak
+        run: |
+          docker run --detach --name keycloak-e2e \
+            --network host --memory 1536m \
+            --cap-drop all --security-opt no-new-privileges \
+            --env MEMBA_E2E_IDP_URL \
+            --env JAVA_OPTS_KC_HEAP="-Xms64m -Xmx768m" \
+            --volume "$PWD/internal/idp/testdata/keycloak-e2e:/opt/keycloak/data/import:ro" \
+            "$KEYCLOAK_IMAGE" start-dev --import-realm --http-port=8080
+
+      - name: Keycloak e2e test
+        run: go test -tags keycloak_e2e -count=1 -v -run '^TestKeycloakE2E$' ./internal/idp/
+
+      - name: Keycloak logs
+        if: failure()
+        run: docker logs --tail 200 keycloak-e2e
+
+      - name: Remove Keycloak
+        if: always()
+        run: docker rm --force keycloak-e2e

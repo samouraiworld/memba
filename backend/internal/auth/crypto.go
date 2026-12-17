@@ -389,38 +389,24 @@ func MakeToken(
 		slog.Info("auth: using server default chain_id", "chain_id", effectiveChainID)
 	}
 
-	// The Gno login proves a Gno key and yields a Gno address: it never mints
-	// into the EVM chain namespace, whatever the accepted set says (an empty
-	// set accepts any chain). EVM identities come only from Sign-In with
-	// Ethereum, which binds the EVM address it proves.
-	if IsEVMChainID(effectiveChainID) {
-		slog.Warn(ChainMismatchCode+": refusing a Gno login for an EVM chain",
-			"requested_chain_id", effectiveChainID)
-		logAuthLogin("chain_mismatch", "", effectiveChainID)
-		return nil, errors.New("login is for a chain this server does not serve (" +
-			ChainMismatchCode + ")")
-	}
-
-	// F-29: refuse to mint for a chain we will not later validate.
-	//
-	// The mirror of the ValidateToken check, applied at issue time so the two
-	// cannot disagree. Deliberately identical in shape — same empty-value
-	// semantics, so behaviour is unchanged for every configuration that works
-	// today:
-	//   - empty accepted set  -> accept any chain (legacy/unconfigured mode)
-	//   - empty effective id  -> refused above
-	// A legacy client that sends no chain_id still succeeds: effectiveChainID
-	// has already fallen back to defaultChainID above, and the accepted set
-	// defaults to exactly that value (parseAcceptedChainIDs).
-	if accepted := nonEmpty(acceptedChainIDs); len(accepted) > 0 &&
-		!slices.Contains(accepted, effectiveChainID) {
+	// Chain policy, shared with every Gno wallet proof (LoginPolicy.CheckChain):
+	//   - the Gno login proves a Gno key and yields a Gno address: it never
+	//     mints into the EVM chain namespace, whatever the accepted set says.
+	//     EVM identities come only from Sign-In with Ethereum.
+	//   - F-29: refuse to mint for a chain we will not later validate, the
+	//     mirror of the ValidateToken check (empty accepted set -> any chain,
+	//     legacy/unconfigured mode). A legacy client that sends no chain_id
+	//     still succeeds: effectiveChainID has already fallen back to
+	//     defaultChainID above, and the accepted set defaults to exactly that
+	//     value (parseAcceptedChainIDs).
+	if err := policy.CheckChain(effectiveChainID); err != nil {
 		slog.Warn(ChainMismatchCode+": refusing to mint a token for an unserved chain",
 			"requested_chain_id", effectiveChainID,
-			"accepted_chain_ids", accepted,
+			"evm_namespace", IsEVMChainID(effectiveChainID),
+			"accepted_chain_ids", nonEmpty(acceptedChainIDs),
 			"client_supplied", info.ChainId != "")
 		logAuthLogin("chain_mismatch", "", effectiveChainID)
-		return nil, errors.New("login is for a chain this server does not serve (" +
-			ChainMismatchCode + ")")
+		return nil, err
 	}
 
 	// If the challenge was bound to a chain (newer GetChallenge clients), it
@@ -443,11 +429,9 @@ func MakeToken(
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to parse user pubkey")
 		}
-		addressBytes := userPubKey.Address()
-
-		chainUserAddress, err = bech32.ConvertAndEncode(prefix, addressBytes)
+		chainUserAddress, err = WalletAddress(userPubKey, prefix)
 		if err != nil {
-			return nil, errors.Wrap(err, "failed to encode bech32 address")
+			return nil, err
 		}
 
 		// v6 AUTH-01: challenge↔pubkey binding. This existed only to stop empty-sig
@@ -483,9 +467,23 @@ func MakeToken(
 			// (LoginChallengeSignBytes). The challenge nonce (validated above for
 			// server-signature/expiry/replay and bound to this pubkey) is the
 			// anti-replay binding; chain binding comes from the signDoc chain_id.
-			if _, verr := VerifyLoginChallengeSignature(
-				userPubKey, policy.domains(), effectiveChainID, chainUserAddress, info.Challenge.Nonce, signatureBase64,
-			); verr != nil {
+			//
+			// The signature goes through the wallet-proof path every Gno proof
+			// takes (checkWalletSignature, the first half of VerifyWalletProof);
+			// the nonce is consumed below, once, for every accepted login.
+			var verr error
+			if sig, derr := decodeBytes(signatureBase64); derr != nil {
+				verr = errors.Wrap(derr, "failed to decode user signature")
+			} else {
+				_, verr = checkWalletSignature(WalletProof{
+					PubKey:       userPubKey,
+					Signature:    sig,
+					Bech32Prefix: prefix,
+					ChainID:      effectiveChainID,
+					Document:     LoginMemoDocument{Domains: policy.domains(), Nonce: info.Challenge.GetNonce()},
+				}, policy)
+			}
+			if verr != nil {
 				// Present-but-invalid signature — most often Adena's canonical sign-doc
 				// bytes diverging from LoginChallengeSignBytes. Gate it exactly like the
 				// empty-sig case: enforce only in phase 2. Phase 1 must NOT hard-fail
@@ -522,7 +520,7 @@ func MakeToken(
 				"chain_id", effectiveChainID)
 		}
 
-		universalAddress, err = bech32.ConvertAndEncode(UniversalBech32Prefix, addressBytes)
+		universalAddress, err = WalletAddress(userPubKey, UniversalBech32Prefix)
 		if err != nil {
 			return nil, errors.Wrap(err, "failed to encode universal address")
 		}
@@ -568,13 +566,12 @@ func MakeToken(
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to parse challenge expiration")
 	}
-	fresh, err := policy.ConsumeNonce(info.Challenge.GetNonce(), challengeExp)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to record login nonce")
-	}
-	if !fresh {
-		logAuthLogin("replay", chainUserAddress, effectiveChainID)
-		return nil, ErrChallengeUsed
+	if err := policy.consumeChallenge(info.Challenge.GetNonce(), challengeExp); err != nil {
+		if errors.Is(err, ErrChallengeUsed) {
+			logAuthLogin("replay", chainUserAddress, effectiveChainID)
+			return nil, ErrChallengeUsed
+		}
+		return nil, err
 	}
 	logAuthLogin(loginResult, chainUserAddress, effectiveChainID)
 
@@ -678,9 +675,5 @@ func ParsePubKeyJSON(pubkeyJSON string) (*secp256k1.PubKey, error) {
 	if pk.Type != "tendermint/PubKeySecp256k1" {
 		return nil, fmt.Errorf("unsupported pubkey type: %s", pk.Type)
 	}
-	pubkey := secp256k1.PubKey{}
-	if err := pubkey.UnmarshalAmino(pk.Value); err != nil {
-		return nil, errors.Wrap(err, "failed to unmarshal amino pubkey")
-	}
-	return &pubkey, nil
+	return ParseSecp256k1PubKey(pk.Value)
 }

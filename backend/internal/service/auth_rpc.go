@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -46,12 +47,7 @@ func (s *MultisigService) GetToken(
 	// the accepted set so a login for a chain we do not serve is refused HERE
 	// (F-29) rather than minting a token that ValidateToken then rejects on
 	// every call for the rest of its lifetime.
-	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), auth.LoginPolicy{
-		Domains:          s.loginDomains,
-		ConsumeNonce:     s.consumeLoginNonce(ctx),
-		DefaultChainID:   s.chainID,
-		AcceptedChainIDs: s.acceptedChainIDs,
-	})
+	token, err := auth.MakeToken(s.privateKey, s.publicKey, auth.DefaultTokenDuration, req.Msg.GetInfoJson(), req.Msg.GetUserSignature(), s.WalletLoginPolicy(ctx))
 	if errors.Is(err, errLoginNonceStore) {
 		return nil, internalError("login nonce", err)
 	}
@@ -62,6 +58,18 @@ func (s *MultisigService) GetToken(
 	return connect.NewResponse(&membav1.GetTokenResponse{AuthToken: token}), nil
 }
 
+// WalletLoginPolicy is the policy every Gno wallet proof is checked against:
+// the direct login (GetToken) and the OIDC micro-IdP use the same accepted
+// chains and the same single-use nonce store (adena_used_nonces).
+func (s *MultisigService) WalletLoginPolicy(ctx context.Context) auth.LoginPolicy {
+	return auth.LoginPolicy{
+		Domains:          s.loginDomains,
+		ConsumeNonce:     s.consumeLoginNonce(ctx),
+		DefaultChainID:   s.chainID,
+		AcceptedChainIDs: s.acceptedChainIDs,
+	}
+}
+
 // errLoginNonceStore marks a failure of the used-nonce table itself: nothing
 // was decided about the login, so it is an internal error, not a denial.
 var errLoginNonceStore = errors.New("login nonce store")
@@ -70,8 +78,24 @@ var errLoginNonceStore = errors.New("login nonce store")
 // adena_used_nonces. The primary key decides: of two submissions of the same
 // signed challenge, concurrent or after a restart, exactly one inserts the row.
 func (s *MultisigService) consumeLoginNonce(ctx context.Context) auth.ConsumeNonceFunc {
+	return consumeLoginNonceOn(ctx, s.db)
+}
+
+// ConsumeLoginNonceTx is the same used-nonce store, written in tx: the IdP
+// consumes a payload nonce in the transaction that issues its code, so that a
+// failed issue leaves the nonce usable.
+func ConsumeLoginNonceTx(ctx context.Context, tx *sql.Tx) auth.ConsumeNonceFunc {
+	return consumeLoginNonceOn(ctx, tx)
+}
+
+// nonceExecer is a *sql.DB or a *sql.Tx.
+type nonceExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func consumeLoginNonceOn(ctx context.Context, db nonceExecer) auth.ConsumeNonceFunc {
 	return func(nonce []byte, expiresAt time.Time) (bool, error) {
-		res, err := s.db.ExecContext(ctx,
+		res, err := db.ExecContext(ctx,
 			`INSERT INTO adena_used_nonces (nonce, expires_at) VALUES (?, ?) ON CONFLICT(nonce) DO NOTHING`,
 			base64.StdEncoding.EncodeToString(nonce), expiresAt.Unix())
 		if err != nil {

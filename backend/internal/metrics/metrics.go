@@ -18,6 +18,9 @@ import (
 // enforce. Incremented in internal/auth.logAuthLogin. Sign-In with Ethereum
 // adds siwe_eoa (session issued), siwe_rejected, siwe_replay,
 // siwe_chain_mismatch and siwe_origin_refused (internal/service.siweLogin).
+// The Adena IdP's wallet session exchange adds wallet_session_minted,
+// wallet_session_refused, wallet_session_unavailable and
+// wallet_session_chain_mismatch (internal/service.walletSessionLogin).
 var AuthLoginTotal = promauto.NewCounterVec(
 	prometheus.CounterOpts{
 		Name: "memba_auth_login_total",

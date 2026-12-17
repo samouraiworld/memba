@@ -31,6 +31,7 @@ import (
 	"github.com/samouraiworld/memba/backend/internal/attestation"
 	"github.com/samouraiworld/memba/backend/internal/auth"
 	"github.com/samouraiworld/memba/backend/internal/db"
+	"github.com/samouraiworld/memba/backend/internal/idp"
 	"github.com/samouraiworld/memba/backend/internal/indexer"
 	"github.com/samouraiworld/memba/backend/internal/launchpadwatch"
 	"github.com/samouraiworld/memba/backend/internal/metrics"
@@ -62,6 +63,9 @@ func productionConfigErrors(getenv func(string) string) []string {
 	}
 	if auth.UnsignedAuthAllowedIn(getenv) {
 		errs = append(errs, auth.AllowUnsignedAuthEnv+" is enabled — logins without a valid signature would be accepted; unset it")
+	}
+	for _, err := range idp.ProductionConfigErrors(getenv) {
+		errs = append(errs, "IdP: "+err)
 	}
 	// A local dev domain in production would accept a login signed for any
 	// page served on the user's own machine. A malformed list is reported by
@@ -375,6 +379,53 @@ func main() {
 	// Gno login challenges are single-use through adena_used_nonces; expired
 	// rows are pruned hourly.
 	go pruneLoginNonces(ctx, svc)
+
+	// Adena OIDC micro-IdP: off unless MEMBA_IDP_ISSUER is set. Once set, any
+	// incomplete or invalid configuration stops startup (here and in
+	// productionConfigErrors): a partial IdP never serves pages. It shares the
+	// direct login's chain policy and used-nonce store; its rows are pruned
+	// hourly.
+	idpConfig, err := idp.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		slog.Error("IdP configuration error", "error", err)
+		os.Exit(1)
+	}
+	var idpServer *idp.Server
+	if idpConfig.Enabled() {
+		idpServer, err = idp.New(idpConfig, idp.Deps{
+			DB:             database,
+			WalletPolicy:   svc.WalletLoginPolicy,
+			ConsumeNonceTx: service.ConsumeLoginNonceTx,
+			Limiter:        limiter,
+			TrustProxy:     trustProxy,
+		})
+		if err != nil {
+			slog.Error("IdP configuration error", "error", err)
+			os.Exit(1)
+		}
+		go pruneIDP(ctx, idpServer)
+		slog.Info("Adena OIDC IdP enabled", "issuer", idpConfig.Issuer)
+		// Same address as the http.Server below.
+		if warning := idp.LoopbackIssuerListenWarning(idpConfig, ":"+port); warning != "" {
+			slog.Warn("IdP: " + warning)
+		}
+		// One signature, two sessions (ADR-003): GetWalletSessionToken opens
+		// the memba session a signature asked for, once the Keycloak realm's
+		// ID token for that login comes back. The realm is discovered on the
+		// first exchange, not here: a realm that is down never stops startup
+		// (the exchange answers Unavailable until it is back).
+		if idpConfig.KeycloakIssuer != "" {
+			walletSessions, err := idp.NewWalletSessions(idpConfig, idp.WalletSessionDeps{DB: database})
+			if err != nil {
+				slog.Error("IdP configuration error", "error", err)
+				os.Exit(1)
+			}
+			svc.SetWalletSessions(walletSessions)
+			slog.Info("wallet sessions from Keycloak ID tokens enabled", "keycloak_issuer", idpConfig.KeycloakIssuer, "client_id", idpConfig.KeycloakClientID)
+		} else {
+			slog.Warn("Adena OIDC IdP without " + idp.KeycloakIssuerEnv + ": GetWalletSessionToken answers Unimplemented, no memba session is opened from an IdP login")
+		}
+	}
 
 	// Sign-In with Ethereum (EVM accounts). Off unless MEMBA_ENABLE_SIWE with
 	// MEMBA_SIWE_CHAIN_IDS and MEMBA_SIWE_DOMAINS; a partial or invalid
@@ -751,9 +802,15 @@ func main() {
 	// CORS – use connectrpc.com/cors helpers for correct header lists.
 	c := cors.New(corsOptions(corsOrigins))
 
+	// The IdP owns its issuer host and sits outside CORS: no API route and no
+	// CORS header is ever served under the issuer's origin.
+	rootHandler := c.Handler(mux)
+	if idpServer != nil {
+		rootHandler = idpServer.Handler(rootHandler)
+	}
 	server := &http.Server{
 		Addr:         ":" + port,
-		Handler:      freePlayRuntime.wrap(c.Handler(mux)),
+		Handler:      freePlayRuntime.wrap(rootHandler),
 		ReadTimeout:  30 * time.Second,
 		WriteTimeout: 90 * time.Second,
 		IdleTimeout:  120 * time.Second,
@@ -1219,6 +1276,17 @@ func rateLimitMiddleware(endpoint string, next http.Handler) http.Handler {
 			}
 		}
 
+		// Stricter per-IP limit for the wallet session exchange: one call per
+		// login, and a token naming an unknown kid makes the server fetch the
+		// Keycloak realm's JWKS again.
+		if endpoint == "rpc" && strings.HasSuffix(r.URL.Path, "/GetWalletSessionToken") {
+			if !limiter.Allow(ip, "wallet_session") {
+				slog.Warn("rate limited", "ip", ip, "endpoint", "wallet_session")
+				http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+				return
+			}
+		}
+
 		// Stricter per-IP limit for Sign/Complete transaction RPCs.
 		if endpoint == "rpc" && (strings.HasSuffix(r.URL.Path, "/SignTransaction") || strings.HasSuffix(r.URL.Path, "/CompleteTransaction")) {
 			if !limiter.Allow(ip, "tx") {
@@ -1244,6 +1312,23 @@ func pruneLoginNonces(ctx context.Context, svc *service.MultisigService) {
 		case <-t.C:
 			if err := svc.PruneLoginNonces(ctx); err != nil {
 				slog.Warn("auth: login nonce pruning failed", "error", err)
+			}
+		}
+	}
+}
+
+// pruneIDP deletes expired IdP auth requests, codes and pending sessions every
+// hour until ctx ends.
+func pruneIDP(ctx context.Context, server *idp.Server) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := server.Prune(ctx); err != nil {
+				slog.Warn("idp: expired row pruning failed", "error", err)
 			}
 		}
 	}

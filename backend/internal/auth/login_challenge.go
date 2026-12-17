@@ -106,6 +106,12 @@ func VerifyLoginChallengeSignature(pubKey interface{ VerifySignature(msg, sig []
 	if err != nil {
 		return "", errors.Wrap(err, "failed to decode user signature")
 	}
+	return verifyLoginMemo(pubKey, domains, chainID, userAddress, nonce, sig)
+}
+
+// verifyLoginMemo is the login memo document's check (LoginMemoDocument): sig
+// over the challenge sign-doc naming one of domains, in either fee rendering.
+func verifyLoginMemo(pubKey interface{ VerifySignature(msg, sig []byte) bool }, domains []string, chainID, userAddress string, nonce, sig []byte) (string, error) {
 	for _, domain := range domains {
 		in, err := loginChallengeSignDoc(domain, chainID, userAddress, nonce)
 		if err != nil {
@@ -117,7 +123,7 @@ func VerifyLoginChallengeSignature(pubKey interface{ VerifySignature(msg, sig []
 			return domain, nil
 		}
 	}
-	return "", errors.New("invalid user signature")
+	return "", ErrInvalidWalletSignature
 }
 
 // DefaultLoginDomain is the domain a login memo names when the server lists
