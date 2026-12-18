@@ -20,6 +20,10 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Frontend bundle chunking for TanStack Query (2026-12-18)
+
+- Split `@tanstack/*` into a dedicated `vendor-query` Rollup chunk in `frontend/vite.config.ts` so TanStack Query caches independently from the main entry chunk and restores headroom below the 600 KB CI budget.
+
 ### Workspace security floor for Vite (2026-12-17)
 
 - Raised the pnpm workspace `vite` security override floor to `>=8.3.7` and re-resolved `pnpm-lock.yaml` to clear `GHSA-p4f5-76q4-ffq7` (`packages/gno-rpc` dev dependency via `vitest`).
