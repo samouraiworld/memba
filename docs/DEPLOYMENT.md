@@ -105,8 +105,9 @@ cd backend
 flyctl launch            # creates app
 flyctl volumes create memba_data --size 1 --region cdg
 
-# Deploy
-flyctl deploy
+# Deploy: production images are built by GitHub Actions on merge, not here.
+# Actions > Deploy Backend > Run workflow with the digest from the build
+# summary runs `flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest>`.
 
 # Verify
 curl https://memba-backend.fly.dev/health

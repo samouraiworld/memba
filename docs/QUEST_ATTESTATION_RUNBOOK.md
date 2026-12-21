@@ -62,7 +62,7 @@ Every call sends `max_deposit` = 1.6 GNOT (twice an 8,000-byte estimate at 100 u
 
 Run the steps in order. **`SetSigner` goes first, then the Fly secrets, imported without `--stage`.**
 
-Why this order: staged Fly secrets are activated by *any* backend deploy, and every backend merge auto-deploys, so a staged key can go live at a moment nobody chose while other PRs are open. Doing `SetSigner` first removes that hazard. While the realm has the new key and the backend does not yet, the backend simply issues nothing that matches: the QuestHub panel stays hidden, because it only shows vouchers when the realm's `GetSigner()` equals the backend's key. That gap is harmless.
+Why this order: staged Fly secrets are activated by *any* backend deploy, and anyone running the Deploy Backend workflow for another change deploys them too, so a staged key can go live at a moment nobody chose. Doing `SetSigner` first removes that hazard. While the realm has the new key and the backend does not yet, the backend simply issues nothing that matches: the QuestHub panel stays hidden, because it only shows vouchers when the realm's `GetSigner()` equals the backend's key. That gap is harmless.
 
 ### 1. Generate the mainnet key, offline, on the owner's machine
 

@@ -44,7 +44,7 @@
 > canonical `https://rpc.gno.land:443` (two-node rule — the public node 403-throttles sustained
 > polling), `INDEXER_GRAPHQL_URL=https://indexer.gno.land/graphql/query`, `NFT_RPC_URL` on the Samouraï node.
 > **Cutover order:** set every chain secret in ONE `fly secrets set` first (the running image reads them
-> all from env), then merge the code (backend auto-deploys, Netlify deploys the frontend), then smoke-test
+> all from env), then merge the code and deploy the backend (Actions > Deploy Backend > Run workflow with the new digest; Netlify deploys the frontend), then smoke-test
 > sign-in, first-wallet activation, the home snapshot, `/api/indexer` and the feed. The indexer proxy does
 > not check chain identity, so a frontend on the new chain before `INDEXER_GRAPHQL_URL` moves would show
 > the old chain's transactions. Rollback is forward-only once the old chain is shut down. Superseded pearl values
@@ -74,7 +74,7 @@
 | `MEMBA_LOGIN_DOMAINS` | Fly (backend) | auth — login memo | Comma-separated site domains the signed login memo may name (`Login to <domain> \| nonce: …`); default `memba.club`. Host names with an optional port only; an invalid entry stops startup, and so does a local entry (`localhost`, a loopback address) on Fly. A frontend served from a host not listed cannot sign in. Netlify deploy previews cannot sign in, by design: do not list preview hosts, since a pull request from a fork gets a preview that runs its own code on that host. |
 | `MEMBA_IDP_ISSUER`, `MEMBA_IDP_SIGNING_KEY`, `MEMBA_IDP_KID`, `MEMBA_IDP_PREVIOUS_KEYS`, `MEMBA_IDP_CLIENTS`, `MEMBA_IDP_SUBJECT_SECRET`, `MEMBA_KEYCLOAK_ISSUER`, `MEMBA_KEYCLOAK_CLIENT_ID` | Fly secret | Adena OIDC micro-IdP (`backend/internal/idp`, ADR-003) | Empty `MEMBA_IDP_ISSUER` disables the IdP; once set, any missing or invalid value stops startup. `MEMBA_IDP_ISSUER`: the issuer origin, written as a browser writes it (`https://wallet-idp.samourai.coop`: lowercase, no path, no trailing slash); its host must point at this app (Fly custom-domain certificate) and differ from the API host, the `CORS_ORIGINS` hosts and the login domains. The production rules (https issuer, Keycloak issuer and redirect URIs, required Keycloak realm, an issuer host of its own) apply whenever the issuer host is not loopback (`localhost`, `127.0.0.0/8`, `::1`), on Fly or not; only a loopback issuer runs as a dev IdP. The IdP answers only on that host. `MEMBA_IDP_SIGNING_KEY`: standard base64 of a PKCS#8 PEM P-256 private key (`openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \| base64 -w0`). `MEMBA_IDP_KID`: the key id in ID token headers and the JWKS (letters, digits, `.`, `_`, `-`). `MEMBA_IDP_PREVIOUS_KEYS`: optional JSON array of public JWKs kept in the JWKS after a rotation, each `{"kty":"EC","crv":"P-256","x":"…","y":"…","kid":"<old kid>","alg":"ES256","use":"sig"}` with no private `d` and a kid of its own; keep a retired key there at least 120 s (the ID token lifetime), then drop it. `MEMBA_IDP_CLIENTS`: JSON array of `{"client_id","secret_sha256","redirect_uris"}`; `secret_sha256` is the lowercase hex SHA-256 of the client secret, unsalted, so the secret itself must resist guessing: at least 256 bits from a CSPRNG, written with URL-unreserved characters only (`A-Z a-z 0-9 - . _ ~`), e.g. `openssl rand -hex 32` or `openssl rand -base64 32 \| tr '+/' '-_' \| tr -d '='`; redirect URIs are exact https URLs (the Keycloak broker endpoint). `MEMBA_IDP_SUBJECT_SECRET`: standard base64 of at least 32 random bytes; it keys every user's `sub` (HMAC of the address), so changing it gives every wallet a new Keycloak identity. `MEMBA_KEYCLOAK_ISSUER` (the realm issuer exactly, `https://auth.kodera.io/realms/samourai-app`, no trailing slash) and `MEMBA_KEYCLOAK_CLIENT_ID` (`memba-web`) are set together, and required in production with the IdP: they turn on `GetWalletSessionToken`, which opens the memba session one Adena signature asked for from the realm's ID token. The realm is discovered on the first exchange, not at startup: Keycloak being down never stops the backend, the exchange answers `Unavailable` (retried at most every 10 s) until it is back. The discovery document's `jwks_uri` must be on the issuer's own origin (scheme, host and port) and under the issuer's path, and neither discovery nor the JWKS may redirect: Keycloak's default hostname settings give that when memba reads discovery from the public issuer URL; a static backchannel URL on another host is not supported. The broker redirect URIs in `MEMBA_IDP_CLIENTS` must not be on the issuer's host name either. Realm keys are refreshed every 10 minutes; while the JWKS is unreachable the cached keys are still used for at most one more hour, then the exchange answers `Unavailable` until a fetch succeeds. A JWKS that answers with no usable key drops the cached keys at once (the exchange answers `Unavailable` until the realm publishes a key). The accepted chains are the login's (`GNO_CHAIN_ID` / `MEMBA_ACCEPTED_CHAIN_IDS`), which must not be empty. |
 | `GNO_CHAIN_ID` | Fly | auth | Required for AUTH-CHAINID-01 enforcement; set to `gnoland-1` in prod since the 2026-09-23 mainnet cutover (`pearl-1` 08-31→09-23, `sapphire-1` 08-15→08-31, `topaz-1` before that, `test-13` before 2026-07-26). No hardcoded default — `service.go` reads it from env and logs a warning if empty. |
-| `FLY_API_TOKEN` | GitHub Actions | deploys + GHCR mirror | |
+| `FLY_API_TOKEN` | GitHub Actions | Fly deploys (manual dispatch by digest) | |
 | `NETLIFY_AUTH_TOKEN`, `NETLIFY_SITE_ID` | GitHub Actions (legacy) | Netlify deploy | Consumed only by the Actions deploy job removed 2026-07-11; `deploy-frontend.yml` has no Netlify step today. Production deploys are Netlify-native (§3.1). Candidate for removal at the next rotation drill. |
 | `SENTRY_AUTH_TOKEN` | Netlify env | source-map upload | Read by `@sentry/vite-plugin` during the Netlify-native build (no-op when unset); was unwired before `v6.0.2`. `deploy-frontend.yml` carries no Sentry step since 2026-07-11. Frontend only — the backend has no Sentry (§3.3). |
 | `VITE_CLERK_PUBLISHABLE_KEY` | Netlify | Clerk sign-in (validator alerts: Memba OS Settings → Notifications, classic `/alerts`) | The production Clerk instance's publishable key. Its secret key lives in gnomonitoring's server config, which checks the tokens; the Memba backend holds no Clerk secret. Both come from the same instance and environment (test/live). |
@@ -146,9 +146,10 @@ deliberately carries no game flags).
 
 ### 3.1 Deploy pipeline
 
-* **Backend**: push to `main` triggers `.github/workflows/deploy-backend.yml` (path-filtered on `backend/**`). The workflow gates on `ci-backend` (build + race-test + govulncheck), then `flyctl deploy --remote-only` with `[deploy] strategy = "rolling"` (per `fly.toml`). After deploy, the Fly image is mirrored to `ghcr.io/samouraiworld/memba-backend:<git-describe>` as a rollback insurance copy (see §4.1).
+* **Backend**: merge builds the image; it does not deploy. A push to `main` touching `backend/**` runs `.github/workflows/deploy-backend.yml`: the `ci-backend` gate (build + race-test + govulncheck + lint), then GitHub Actions builds `backend/Dockerfile` and pushes it to `ghcr.io/samouraiworld/memba-backend`, tagged with the 7-character commit SHA (the same scheme as the older mirrored tags) and the full commit SHA. The pushed digest is in the run summary. **Fly deploy** = Actions > Deploy Backend > Run workflow with the digest from the build summary: it runs `flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest>` (Fly builds nothing; `[deploy] strategy = "rolling"` per `fly.toml`).
 * **Frontend**: production deploys are **Netlify-native** (Git integration; `netlify.toml` → `npm run build`, publish `frontend/dist` — this is what applies the SPA fallback and the CSP/security headers). A push to `main` touching `frontend/**` additionally triggers `.github/workflows/deploy-frontend.yml` as a **CI gate only** (typecheck + lint + safety-gate + build + test + bundle-size + `npm audit --omit=dev` — **no `|| true`**); its Actions deploy job (`nwtgck/actions-netlify`) was hard-disabled 2026-06-25 and **removed 2026-07-11** — it bypassed `netlify.toml`. Sentry source-map upload rides the Netlify production build via the Vite plugin when `SENTRY_AUTH_TOKEN` is set in the Netlify env (the plugin no-ops gracefully when unset).
-* **Concurrency**: deploy-backend uses `cancel-in-progress: false` — rapid second pushes **queue** rather than canceling an in-flight deploy mid-traffic-flip. Frontend build serialization is Netlify's own deploy queue.
+* **Concurrency**: the Fly deploy job uses `cancel-in-progress: false` — a second dispatch waits rather than canceling an in-flight deploy mid-traffic-flip. GitHub keeps only the newest waiting dispatch: a third one cancels the second. Image builds have no concurrency group, so every backend commit gets its own image.
+* **Dispatch rules**: the deploy runs from `main` only, and uses `backend/fly.toml` from main HEAD at dispatch time, also when an older digest is redeployed. The digest in the build summary is authoritative: re-running a build pushes a new digest under the same tags. Frontend build serialization is Netlify's own deploy queue.
 
 ### 3.2 SLO (operational definition of "broken")
 
@@ -258,21 +259,27 @@ ceremony). The feed tailer also logs a `feed tailer: progress` heartbeat every
 
 Memba runs **rolling** deploys (`fly.toml` `[deploy] strategy = "rolling"`) because the single shared-cpu-1x machine has a persistent volume — bluegreen is unsupported under those constraints. Expect ≤ 30 s of restart downtime per deploy.
 
-**Canonical path** — Fly's own release ledger:
+**Rollback** = redeploy an older image by digest. flyctl has no `releases rollback` command.
 
-```bash
-flyctl releases list -a memba-backend          # find the last-good release ID
-flyctl releases rollback <id> -a memba-backend # instant; pulls the prior image from Fly registry
-```
+1. Find the last good image:
 
-**Fallback** — when Fly garbage-collects an old image (retention is undocumented and assumed shallow), use the GHCR mirror written on every successful deploy:
+   ```bash
+   flyctl releases --image -a memba-backend   # the 25 latest releases with their image reference
+   ```
 
-```bash
-# List mirrored tags
-docker pull ghcr.io/samouraiworld/memba-backend:<vX.Y.Z>
-# Deploy the explicit image:
-flyctl deploy --image ghcr.io/samouraiworld/memba-backend:<vX.Y.Z> -a memba-backend
-```
+   Releases deployed by dispatch show `ghcr.io/samouraiworld/memba-backend@sha256:...`. Older releases show a Fly registry reference (`registry.fly.io/memba-backend:deployment-...`) that does not name the commit: find the commit on `main` from the release date (`git log --first-parent origin/main -- backend`). Its GHCR copy, if any, is tagged with the 7-character commit SHA:
+
+   ```bash
+   docker buildx imagetools inspect ghcr.io/samouraiworld/memba-backend:<short-sha> | grep '^Digest:'
+   ```
+
+   The old mirror was best-effort, so that tag can be missing. Then, while Fly still keeps the image, an operator with Fly access redeploys the Fly reference itself from `backend/`: `flyctl deploy --image registry.fly.io/memba-backend:deployment-... -a memba-backend`.
+
+2. Actions > Deploy Backend > Run workflow with that digest.
+
+**`fly.toml` skew.** The dispatch always deploys `backend/fly.toml` from main HEAD, not the `fly.toml` of the image's commit. Check `git diff <short-sha> origin/main -- backend/fly.toml` first. If `[env]` or mounts changed in a way the old binary cannot handle, an operator with Fly access deploys from a checkout of that commit instead: `cd backend && flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest> -a memba-backend`.
+
+**Database: migrations are forward-only.** `backend/internal/db/db.go` applies each `migrations/*.sql` once and has no down step. An older binary keeps running on the newer schema. Before rolling back past a release that added a migration, check that the old code works with the new tables and columns; otherwise restore a volume snapshot (§4.3).
 
 **MTTR target**: < 5 min from incident detection to traffic restoration.
 
@@ -326,7 +333,7 @@ Users will be logged out (their auth tokens are in localStorage, but the server'
 ### 4.5 Full v7.1 rollback (worst case)
 
 1. `git revert` the release commit; re-tag the previous good as `v7.1.0-rollback`.
-2. Fly rollback via §4.1 GHCR mirror.
+2. Fly rollback via §4.1 (dispatch an older GHCR digest).
 3. Netlify rollback via §4.2 previous deploy.
 4. File post-mortem at the internal planning archive (private).
 
@@ -452,7 +459,7 @@ cd frontend && npm audit --audit-level=high --omit=dev
 cd frontend && npm ls @clerk/shared dompurify
 
 # Fly
-flyctl releases list -a memba-backend
+flyctl releases --image -a memba-backend
 flyctl logs -a memba-backend --since 30m
 fly volumes snapshots list memba_data
 fly machine list -a memba-backend
