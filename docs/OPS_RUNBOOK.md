@@ -146,9 +146,9 @@ deliberately carries no game flags).
 
 ### 3.1 Deploy pipeline
 
-* **Backend**: push to `main` triggers `.github/workflows/deploy-backend.yml` (path-filtered on `backend/**`). The workflow gates on `ci-backend` (build + race-test + govulncheck), then `flyctl deploy --remote-only` with `[deploy] strategy = "rolling"` (per `fly.toml`). After deploy, the Fly image is mirrored to `ghcr.io/samouraiworld/memba-backend:<git-describe>` as a rollback insurance copy (see §4.1).
+* **Backend**: merge builds the image; it does not deploy. A push to `main` touching `backend/**` runs `.github/workflows/deploy-backend.yml`: the `ci-backend` gate (build + race-test + govulncheck + lint), then GitHub Actions builds `backend/Dockerfile` and pushes it to `ghcr.io/samouraiworld/memba-backend`, tagged with the 7-character commit SHA (`git describe --tags --always`, the same scheme as the older mirrored tags) and the full commit SHA. The pushed digest is in the run summary. **Fly deploy** = Actions > Deploy Backend > Run workflow with the digest from the build summary: it runs `flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest>` (Fly builds nothing; `[deploy] strategy = "rolling"` per `fly.toml`).
 * **Frontend**: production deploys are **Netlify-native** (Git integration; `netlify.toml` → `npm run build`, publish `frontend/dist` — this is what applies the SPA fallback and the CSP/security headers). A push to `main` touching `frontend/**` additionally triggers `.github/workflows/deploy-frontend.yml` as a **CI gate only** (typecheck + lint + safety-gate + build + test + bundle-size + `npm audit --omit=dev` — **no `|| true`**); its Actions deploy job (`nwtgck/actions-netlify`) was hard-disabled 2026-06-25 and **removed 2026-07-11** — it bypassed `netlify.toml`. Sentry source-map upload rides the Netlify production build via the Vite plugin when `SENTRY_AUTH_TOKEN` is set in the Netlify env (the plugin no-ops gracefully when unset).
-* **Concurrency**: deploy-backend uses `cancel-in-progress: false` — rapid second pushes **queue** rather than canceling an in-flight deploy mid-traffic-flip. Frontend build serialization is Netlify's own deploy queue.
+* **Concurrency**: the Fly deploy job uses `cancel-in-progress: false` — a second dispatch **queues** rather than canceling an in-flight deploy mid-traffic-flip. Image builds have no concurrency group, so every backend commit gets its own image. Frontend build serialization is Netlify's own deploy queue.
 
 ### 3.2 SLO (operational definition of "broken")
 
@@ -265,13 +265,11 @@ flyctl releases list -a memba-backend          # find the last-good release ID
 flyctl releases rollback <id> -a memba-backend # instant; pulls the prior image from Fly registry
 ```
 
-**Fallback** — when Fly garbage-collects an old image (retention is undocumented and assumed shallow), use the GHCR mirror written on every successful deploy:
+**Fallback** — when Fly garbage-collects an old image (retention is undocumented and assumed shallow), redeploy an older GHCR image: Actions > Deploy Backend > Run workflow with that image's digest (from its build run summary, or from its tag):
 
 ```bash
-# List mirrored tags
-docker pull ghcr.io/samouraiworld/memba-backend:<vX.Y.Z>
-# Deploy the explicit image:
-flyctl deploy --image ghcr.io/samouraiworld/memba-backend:<vX.Y.Z> -a memba-backend
+# Resolve a tag (7-character commit SHA) to its digest:
+docker buildx imagetools inspect ghcr.io/samouraiworld/memba-backend:<short-sha> | grep '^Digest:'
 ```
 
 **MTTR target**: < 5 min from incident detection to traffic restoration.
