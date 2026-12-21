@@ -8,6 +8,7 @@ import {
     TRUSTED_GNOLOVE_API_DOMAINS,
     TRUSTED_MONITORING_DOMAINS,
 } from './config'
+import { DEFAULT_FEED_OG_BACKEND } from './feedOg'
 
 // gnolove.world lapsed in 2026-09 (no NS records). Whoever re-registers it would
 // receive every request Memba still sends there, so no default, allowlist entry
@@ -83,9 +84,13 @@ describe('both CSPs allow both backend API hosts during the move', () => {
         })
     }
 
-    it('the production fallback in config.ts is one of the allowed API hosts', () => {
+    // A build without VITE_API_URL must not move to the new host before the
+    // switch, and must agree with the feed-og edge default. Update this pin
+    // only when the Fly host is retired.
+    it('the production fallback in config.ts stays on the Fly host', () => {
         const fallback = configTs.match(/import\.meta\.env\.PROD \? "([^"]+)"/)?.[1]
-        expect(fallback, 'API_BASE_URL production fallback not found').toBeDefined()
+        expect(fallback, 'API_BASE_URL production fallback not found').toBe('https://memba-backend.fly.dev')
+        expect(fallback).toBe(DEFAULT_FEED_OG_BACKEND)
         expect(API_HOSTS).toContain(fallback)
     })
 })
