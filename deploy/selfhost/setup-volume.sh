@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+# Create the size-capped data volume of one memba environment.
+#
+#   setup-volume.sh <env> <size> <image>
+#   setup-volume.sh prod 10G ghcr.io/samouraiworld/memba-backend@sha256:<hex>
+#
+# Steps, each skipped when already done (safe to run again):
+#   1. an ext4 filesystem in a loop file ${MEMBA_ROOT}/volumes/<env>.img;
+#   2. an /etc/fstab line that mounts it on ${MEMBA_ROOT}/data/<env>;
+#   3. a docker.service drop-in with RequiresMountsFor=<that mount point>,
+#      so Docker never starts the container on an unmounted directory;
+#   4. the mount point owned by the image's `memba` user, mode 0700.
+# It never formats a file that already exists: an existing image file must
+# already hold ext4, else the script stops. It never restarts Docker.
+set -euo pipefail
+
+usage() {
+  echo "usage: $0 <env> <size> <image@sha256:digest>" >&2
+  echo "  env: lower-case name such as prod or staging; size: fallocate size such as 10G" >&2
+  exit 2
+}
+
+die() {
+  echo "setup-volume: $*" >&2
+  exit 1
+}
+
+[ "$#" -eq 3 ] || usage
+env_name=$1
+size=$2
+image=$3
+
+[[ $env_name =~ ^[a-z][a-z0-9-]{0,31}$ ]] || die "invalid env name: $env_name"
+[[ $size =~ ^[1-9][0-9]*[MG]$ ]] || die "invalid size: $size (use for example 2G or 512M)"
+[[ $image =~ @sha256:[0-9a-f]{64}$ ]] || die "image must be pinned by digest (<repo>@sha256:<hex>)"
+[ "$(id -u)" -eq 0 ] || die "must run as root"
+
+for cmd in docker fallocate mkfs.ext4 blkid findmnt losetup mount systemctl; do
+  command -v "$cmd" >/dev/null || die "missing command: $cmd"
+done
+
+root=${MEMBA_ROOT:-/srv/memba}
+[[ $root == /* ]] || die "MEMBA_ROOT must be an absolute path"
+img="$root/volumes/$env_name.img"
+mnt="$root/data/$env_name"
+fstab=/etc/fstab
+dropin_dir=/etc/systemd/system/docker.service.d
+dropin="$dropin_dir/memba-data-$env_name.conf"
+
+# Owner of the data: the image's own `memba` user, read from the image.
+uid=$(docker run --rm --network none --entrypoint id "$image" -u memba)
+gid=$(docker run --rm --network none --entrypoint id "$image" -g memba)
+[[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[1-9][0-9]*$ ]] ||
+  die "could not read a non-root memba uid/gid from $image (got '$uid:$gid')"
+
+install -d -m 0755 "$root" "$root/data"
+install -d -m 0700 "$root/volumes"
+
+# 1. Filesystem. Never mkfs over an existing file.
+if [ -e "$img" ]; then
+  fstype=$(blkid -p -o value -s TYPE "$img" || true)
+  [ "$fstype" = ext4 ] || die "$img exists but holds no ext4 filesystem; inspect it by hand"
+  echo "keep: $img already holds ext4 ($(du -h --apparent-size "$img" | cut -f1)); size $size not applied"
+else
+  fallocate -l "$size" "$img"
+  chmod 0600 "$img"
+  mkfs.ext4 -q -m 0 -L "memba-$env_name" "$img"
+  echo "made: ext4 in $img ($size)"
+fi
+
+# 2. fstab line, added once.
+line="$img $mnt ext4 loop,nodev,nosuid,noexec,noatime 0 0"
+if grep -qF -- "$line" "$fstab"; then
+  echo "keep: fstab line"
+else
+  if awk -v m="$mnt" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' "$fstab"; then
+    die "$fstab already mounts something else on $mnt"
+  fi
+  [ -e "$fstab.pre-memba" ] || cp -p "$fstab" "$fstab.pre-memba"
+  printf '# memba %s data volume (deploy/selfhost/setup-volume.sh)\n%s\n' "$env_name" "$line" >>"$fstab"
+  echo "made: fstab line (backup in $fstab.pre-memba)"
+fi
+findmnt --verify --tab-file "$fstab" >/dev/null 2>&1 ||
+  echo "warning: findmnt --verify reports a problem in $fstab; check it before the next boot" >&2
+
+# Mount it, refusing to hide files already written to the bare directory.
+install -d -m 0700 "$mnt"
+if findmnt -rn --mountpoint "$mnt" >/dev/null; then
+  source_dev=$(findmnt -rn -o SOURCE --mountpoint "$mnt")
+  backing=$(losetup -n -O BACK-FILE "$source_dev" 2>/dev/null || true)
+  [ "$backing" = "$img" ] || die "$mnt is mounted from $source_dev, not from $img"
+  echo "keep: $mnt mounted"
+else
+  [ -z "$(ls -A "$mnt")" ] || die "$mnt is not mounted but holds files; move them away first"
+  systemctl daemon-reload
+  mount "$mnt"
+  echo "made: mounted $mnt"
+fi
+
+# 3. Docker waits for the mount, at the next Docker start or boot.
+dropin_body="[Unit]
+RequiresMountsFor=$mnt"
+if [ -f "$dropin" ] && [ "$(cat "$dropin")" = "$dropin_body" ]; then
+  echo "keep: $dropin"
+else
+  install -d -m 0755 "$dropin_dir"
+  printf '%s\n' "$dropin_body" >"$dropin.tmp"
+  chmod 0644 "$dropin.tmp"
+  mv "$dropin.tmp" "$dropin"
+  systemctl daemon-reload
+  echo "made: $dropin (applies at the next Docker start; Docker was not restarted)"
+fi
+
+# 4. Owner and mode of the filesystem root.
+chown "$uid:$gid" "$mnt"
+chmod 0700 "$mnt"
+
+df -h "$mnt"
+stat -c 'owner %u:%g mode %a %n' "$mnt"
+systemctl cat docker.service | grep -F "RequiresMountsFor=$mnt"

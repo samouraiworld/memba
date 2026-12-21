@@ -1,0 +1,164 @@
+# memba backend: self-hosted deployment
+
+Files to run the memba backend with Docker Compose on any Linux host, behind
+the host's nginx. Nothing here is specific to one machine: host values live only
+in files that stay on the host (`.env`, `secrets/*.env`).
+
+| File | Purpose |
+|---|---|
+| `compose.yml` | `memba` (production), `memba-staging` (profile `staging`), `memba-rehearsal` (profile `rehearsal`) |
+| `.env.example` | Compose variables: image digest, optional image repository and root path |
+| `env/prod.env`, `env/staging.env` | Non-secret container values (from `backend/fly.toml` `[env]`) |
+| `env/side-effects-off.env` | Loaded last for staging and rehearsal: every chain write and webhook off |
+| `env/rehearsal.env` | Rehearsal only: removes the bucket key |
+| `secrets/*.env.example` | Names of the secret values; the real files stay on the host |
+| `nginx/acme-http.conf` | Port 80 for every memba host: ACME webroot and HTTPS redirect |
+| `nginx/api.memba.club.conf` | TLS vhost of the production API |
+| `nginx/wallet-idp.conf` | TLS vhosts of both IdP hosts and the staging API |
+| `setup-volume.sh` | Size-capped ext4 loop volume for one environment's data |
+| `restore.sh` | Litestream restore, generation list and backup smoke test |
+
+## Isolation
+
+Each service runs as the image's non-root `memba` user, with a read-only root
+filesystem, `cap_drop: ALL`, `no-new-privileges`, CPU, memory and PID limits,
+its own bridge network and a port on 127.0.0.1 only. `/tmp` and `/home/memba`
+are size-capped tmpfs mounts. The data directory is a bind mount with
+`create_host_path: false`: if the loop volume is not mounted, the start fails
+instead of writing to the host's root disk.
+
+Limit: root on the host can read every secret value (for example with
+`docker inspect`). A dedicated machine removes that exposure.
+
+## Host layout
+
+```
+/srv/memba/                 MEMBA_ROOT (default)
+  app/                      this directory, copied from a merged commit
+  secrets/  0700 root       prod.env, staging.env, bucket files (0600 root)
+  volumes/  0700 root       <env>.img loop files
+  data/<env>/               mounted loop volume, owned by the image's memba user
+  rehearsal/                scratch restore target, deleted after use
+```
+
+## Install (first time)
+
+Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
+`age` and `sqlite3` (for the backup smoke test).
+
+1. Create `/srv/memba/{app,secrets,data}` owned by root, `secrets` mode 0700.
+2. Copy this directory to `/srv/memba/app/`. Copy `.env.example` to `.env` and set
+   `MEMBA_DIGEST` to the digest from the backend image build summary.
+3. Pull the image: `docker pull ghcr.io/samouraiworld/memba-backend@sha256:<hex>`.
+4. Create the data volumes, as root:
+   ```sh
+   ./setup-volume.sh prod 10G ghcr.io/samouraiworld/memba-backend@sha256:<hex>
+   ./setup-volume.sh staging 2G ghcr.io/samouraiworld/memba-backend@sha256:<hex>
+   ```
+   Check `df -h /srv/memba/data/prod` and `systemctl cat docker.service`. The
+   drop-in applies at the next Docker start; the script never restarts Docker.
+5. Write `/srv/memba/secrets/prod.env` with `umask 077`, from
+   `secrets/prod.env.example`. Raw format: `NAME=value`, no quotes. A name set
+   there wins over `env/prod.env`. Never put a `FLY_*` name in it.
+6. nginx, for each host name:
+   ```sh
+   install -d /var/www/certbot
+   cp nginx/acme-http.conf /etc/nginx/sites-available/memba-acme.conf   # once
+   ln -s ../sites-available/memba-acme.conf /etc/nginx/sites-enabled/
+   nginx -t && systemctl reload nginx
+   certbot certonly --webroot -w /var/www/certbot -d api.memba.club \
+     --deploy-hook 'systemctl reload nginx'
+   cp nginx/api.memba.club.conf /etc/nginx/sites-available/
+   ln -s ../sites-available/api.memba.club.conf /etc/nginx/sites-enabled/
+   nginx -t && systemctl reload nginx
+   ```
+   `certonly` never edits the nginx files. `wallet-idp.conf` needs the
+   certificates of `wallet-idp.samourai.app`, `wallet-idp.staging.samourai.app`
+   and `api.staging.memba.club` before `nginx -t` accepts it.
+7. Check the configuration without printing secrets:
+   ```sh
+   docker compose config --no-env-resolution
+   ```
+   **Never run `docker compose config` without `--no-env-resolution`**: it
+   prints every secret value.
+
+## Deploy by digest
+
+Deploys are manual. Images are referenced as `<repo>@sha256:<hex>`; a tag is
+refused.
+
+```sh
+cd /srv/memba/app
+docker pull ghcr.io/samouraiworld/memba-backend@sha256:<new hex>
+# set MEMBA_DIGEST=sha256:<new hex> in .env, keep the old value in a comment
+docker compose up -d memba
+curl -s http://127.0.0.1:8090/health
+```
+
+Stop with `docker compose down memba`, then check that `docker ps -a | grep
+memba` shows nothing. The 60 s stop grace lets memba drain and Litestream make
+its final sync; never use `docker kill`.
+
+## Backup
+
+`start.sh` in the image runs `litestream replicate`: every write goes to the
+bucket in `secrets/<env>.env` under the path `memba` (snapshot daily, WAL kept
+7 days). The bucket's versioning and lifecycle rules are set in the provider.
+
+- List generations: `./restore.sh --env /srv/memba/secrets/prod.env --list`.
+  The `end` column is the time of the newest replicated WAL. The `lag` column is
+  meaningless here (it compares with an empty placeholder).
+- Smoke test of a new bucket and key (use the staging key):
+  `./restore.sh --env /srv/memba/secrets/staging.env --smoke /srv/memba/smoke`.
+  It writes only under `smoke-test/<id>` in the bucket, never under `memba`, and
+  prints the prefix to delete afterwards. Delete `/srv/memba/smoke` too.
+
+`restore.sh` passes only the five bucket names to its container, whatever else
+the env file holds.
+
+## Restore
+
+```sh
+./restore.sh --env /srv/memba/secrets/<bucket>.env --out /srv/memba/rehearsal/memba.db
+```
+
+It lists the generations, restores into a temporary file, runs
+`memba integrity-check --require-schema`, renames the file, then prints
+`memba db-stats`. It refuses to overwrite a file, to write into a directory a
+running container mounts, an image without `db-stats` (before memba#1721) and
+an image given by tag. Add `--timestamp <RFC3339>` for a point-in-time
+restore. Restore only reads the bucket.
+
+Rehearsal boot on the restored file (binary only, no Litestream, no bucket key,
+every side effect off, port 127.0.0.1:8092):
+
+```sh
+docker compose --profile rehearsal up -d memba-rehearsal
+curl -s http://127.0.0.1:8092/health
+docker compose --profile rehearsal down memba-rehearsal
+rm -rf /srv/memba/rehearsal
+```
+
+## Rollback
+
+- Image: set `MEMBA_DIGEST` back to the previous digest, then `docker compose
+  up -d memba`. Releases that add a DB migration cannot be rolled back this way.
+- Data: `docker compose down memba`, move `data/prod/memba.db*` aside (keep it),
+  then `restore.sh --out /srv/memba/data/prod/memba.db` (with `--timestamp` if
+  needed), then `docker compose up -d memba`. Litestream starts a new generation.
+
+## Staging
+
+`docker compose --profile staging up -d memba-staging` runs on port 8091 with
+its own data volume and `secrets/staging.env` (its own bucket and key, never a
+prod value). Its first boot starts an empty DB when the staging bucket has no
+replica. `env/side-effects-off.env` is loaded last, so no worker writes to a
+chain or posts to a webhook, and the attester mnemonic is empty.
+
+## Move to another host
+
+These files hold no host value. On the new host, repeat the install, restore
+from the bucket into `data/prod`, then switch DNS for `api.memba.club` and the
+IdP hosts together. Move the secret files with `age`, never in clear: the IdP
+`iss`, `sub` and JWKS stay the same only if `MEMBA_IDP_*` values move unchanged.
+Never run two production containers on one bucket at the same time.

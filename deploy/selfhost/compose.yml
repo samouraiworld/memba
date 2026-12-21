@@ -1,0 +1,144 @@
+# memba backend on a self-hosted Docker host (see README.md).
+#
+# Never run `docker compose config` without `--no-env-resolution`: without it
+# Compose reads the secret env files and prints every value.
+#
+# Interpolation variables (MEMBA_DIGEST, ...) come from `.env` next to this
+# file; see `.env.example`. Container variables come only from the env files
+# below. There is no `environment:` list on purpose: it would beat the env
+# files. Later env files win over earlier ones for the same name.
+
+name: memba
+
+x-hardening: &hardening
+  user: memba:memba
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  pids_limit: 256
+  restart: unless-stopped
+  # start.sh runs `litestream replicate -exec ./memba` as PID 1. memba drains
+  # for up to 10 s, then Litestream makes its final sync. Docker's default
+  # 10 s grace would kill Litestream before that sync.
+  stop_signal: SIGTERM
+  stop_grace_period: 60s
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  memba:
+    <<: *hardening
+    image: ${MEMBA_IMAGE_REPO:-ghcr.io/samouraiworld/memba-backend}@${MEMBA_DIGEST:?set MEMBA_DIGEST in .env to the sha256:<hex> digest of the image to run}
+    cpus: 2
+    mem_limit: 1g
+    memswap_limit: 1g
+    tmpfs:
+      - /tmp:size=128m,mode=1777,noexec,nosuid,nodev
+      - /home/memba:size=16m,mode=1777,noexec,nosuid,nodev
+    env_file:
+      - path: env/prod.env
+        format: raw
+        required: true
+      - path: ${MEMBA_ROOT:-/srv/memba}/secrets/prod.env
+        format: raw
+        required: true
+    volumes:
+      - type: bind
+        source: ${MEMBA_ROOT:-/srv/memba}/data/prod
+        target: /data
+        bind:
+          create_host_path: false
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        published: "8090"
+        protocol: tcp
+    networks: [prod]
+
+  # Phase 6 staging: empty DB, its own bucket and key, every side effect off.
+  memba-staging:
+    <<: *hardening
+    profiles: [staging]
+    image: ${MEMBA_IMAGE_REPO:-ghcr.io/samouraiworld/memba-backend}@${MEMBA_STAGING_DIGEST:-${MEMBA_DIGEST:?set MEMBA_DIGEST in .env}}
+    cpus: 1
+    mem_limit: 512m
+    memswap_limit: 512m
+    tmpfs:
+      - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+      - /home/memba:size=16m,mode=1777,noexec,nosuid,nodev
+    env_file:
+      - path: env/staging.env
+        format: raw
+        required: true
+      - path: ${MEMBA_ROOT:-/srv/memba}/secrets/staging.env
+        format: raw
+        required: true
+      # Last, so it beats any switch left in the secret file.
+      - path: env/side-effects-off.env
+        format: raw
+        required: true
+    volumes:
+      - type: bind
+        source: ${MEMBA_ROOT:-/srv/memba}/data/staging
+        target: /data
+        bind:
+          create_host_path: false
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        published: "8091"
+        protocol: tcp
+    networks: [staging]
+
+  # Phase 2 rehearsal boot: the binary alone (no Litestream replicate), on a
+  # restored copy of the prod DB, with the prod secrets but every side effect
+  # off, no attester mnemonic and no bucket key. Never restarts on its own.
+  memba-rehearsal:
+    <<: *hardening
+    profiles: [rehearsal]
+    restart: "no"
+    image: ${MEMBA_IMAGE_REPO:-ghcr.io/samouraiworld/memba-backend}@${MEMBA_DIGEST:?set MEMBA_DIGEST in .env}
+    entrypoint: ["/app/memba"]
+    command: []
+    cpus: 1
+    mem_limit: 1g
+    memswap_limit: 1g
+    tmpfs:
+      - /tmp:size=128m,mode=1777,noexec,nosuid,nodev
+      - /home/memba:size=16m,mode=1777,noexec,nosuid,nodev
+    env_file:
+      - path: env/prod.env
+        format: raw
+        required: true
+      - path: ${MEMBA_ROOT:-/srv/memba}/secrets/prod.env
+        format: raw
+        required: true
+      - path: env/side-effects-off.env
+        format: raw
+        required: true
+      - path: env/rehearsal.env
+        format: raw
+        required: true
+    volumes:
+      - type: bind
+        source: ${MEMBA_ROOT:-/srv/memba}/rehearsal
+        target: /data
+        bind:
+          create_host_path: false
+    ports:
+      - target: 8080
+        host_ip: 127.0.0.1
+        published: "8092"
+        protocol: tcp
+    networks: [rehearsal]
+
+networks:
+  prod:
+    driver: bridge
+  staging:
+    driver: bridge
+  rehearsal:
+    driver: bridge
