@@ -68,7 +68,8 @@ jobs:
 
   build-image:
     name: Build and push image to GHCR
-    if: github.event_name == 'push'
+    # Forks cannot push to the samouraiworld package; skip instead of failing.
+    if: github.event_name == 'push' && github.repository == 'samouraiworld/memba'
     runs-on: ubuntu-latest
     needs: [ci-backend]
     # No concurrency group: every backend commit on main gets its own image.
@@ -142,7 +143,10 @@ jobs:
 
   deploy:
     name: Deploy to Fly.io
-    if: github.event_name == 'workflow_dispatch'
+    # main only: the run checks out the selected branch, and its fly.toml
+    # ([env], mounts, vm) is deployed with the image. A dispatch from another
+    # branch is skipped.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Queue, never cancel, an in-flight deploy mid-traffic-flip.
     concurrency:
@@ -154,8 +158,9 @@ jobs:
       run:
         working-directory: backend
     steps:
-      # fly.toml (app name, [deploy] strategy, [env], mounts) comes from the
-      # checkout; with --image its [build] section is ignored: Fly builds nothing.
+      # fly.toml (app name, [deploy] strategy, [env], mounts) comes from main
+      # HEAD at dispatch time, also when an older digest is redeployed. With
+      # --image its [build] section is ignored: Fly builds nothing.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false

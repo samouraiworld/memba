@@ -214,8 +214,8 @@ fly secrets list -a memba-backend          # names + digests only
 fly secrets deploy -a memba-backend
 ```
 
-Do not merge a backend PR while secrets are staged: backend merges auto-deploy,
-and a deploy activates staged secrets.
+Do not deploy the backend while secrets are staged: a deploy (Actions > Deploy
+Backend > Run workflow) activates staged secrets.
 
 - `MEMBA_ARCADE_REALM` defaults to the mainnet path.
 - `MEMBA_ARCADE_RPC_URL` defaults to `GNO_RPC_URL`. Confirm that node reports
