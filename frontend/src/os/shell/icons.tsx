@@ -24,6 +24,7 @@ const PATHS = {
     exp: <><circle cx="12" cy="12" r="8.5" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></>,
     eco: <><circle cx="12" cy="12" r="3" /><circle cx="5.5" cy="6.5" r="2" /><circle cx="18.5" cy="6.5" r="2" /><circle cx="5.5" cy="17.5" r="2" /><circle cx="18.5" cy="17.5" r="2" /><path d="M7.2 7.8L9.7 9.9M16.8 7.8l-2.5 2.1M7.2 16.2l2.5-2.1M16.8 16.2l-2.5-2.1" /></>,
     chart: <path d="M4 20h16M7 16v-5M12 16V7M17 16v-8" />,
+    usage: <><path d="M4 20h16" /><path d="M4 15l4.5-4.5 3.5 3 7-7.5" /><path d="M15 6h4v4" /></>,
     prof: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></>,
     news: <><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M8 9h8M8 12h8M8 15h5" /></>,
     folder: <path d="M3 7.5A2 2 0 015 5.5h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z" />,
@@ -40,7 +41,7 @@ export type IconName = keyof typeof PATHS
 
 const APP_ICON: Record<OsAppId, IconName> = {
     radio: "radio", daos: "dao", wallet: "wal", multisig: "msig", feed: "feed", live: "live", store: "store", arcade: "game", validators: "val",
-    settings: "set", tokens: "tok", nft: "nft", market: "tag", quests: "quest", explorer: "exp", profile: "prof", news: "news",
+    settings: "set", tokens: "tok", nft: "nft", market: "tag", quests: "quest", explorer: "exp", usage: "usage", profile: "prof", news: "news",
     devreport: "chart", ecosystem: "eco", terminal: "term", learn: "learn", meet: "meet", notes: "doc",
 }
 

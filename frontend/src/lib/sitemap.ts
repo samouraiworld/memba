@@ -50,6 +50,7 @@ export const SITEMAP_PATHS: readonly string[] = [
     "/directory",
     "/validators",
     "/validators/hacker",
+    "/usage",
     "/marketplace",
     "/quests",
     "/feed",

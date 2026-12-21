@@ -87,7 +87,7 @@ The classic site is [memba.samourai.app](https://memba.samourai.app). The separa
 | `hooks/useMultisig.ts` | Multisig CRUD wrappers |
 | `hooks/useNotifications.ts` | 30s ABCI polling, multi-DAO, Page Visibility API |
 | `lib/parseMsgs.ts` | Human-readable TX content parser (MsgSend, MsgCall, MsgAddPackage) |
-| `pages/` | Dashboard, CreateMultisig, ImportMultisig, MultisigView, ProposeTransaction, TransactionView, CreateToken, TokenDashboard, TokenView, DAOList, DAOHome, ProposalView, DAOMembers, ProposeDAO, CreateDAO (DAO Factory wizard), Treasury, TreasuryProposal, **ProfilePage**, **GithubCallback**, **UserRedirect**, **Validators** (standard, 30s refresh), **ValidatorsHacker** (`/validators/hacker`: 4 independent polling loops), **ValidatorDetail** (`/validators/:address`: live proposer badge, heatmap, perf metrics), **Directory** |
+| `pages/` | Dashboard, CreateMultisig, ImportMultisig, MultisigView, ProposeTransaction, TransactionView, CreateToken, TokenDashboard, TokenView, DAOList, DAOHome, ProposalView, DAOMembers, ProposeDAO, CreateDAO (DAO Factory wizard), Treasury, TreasuryProposal, **ProfilePage**, **GithubCallback**, **UserRedirect**, **Validators** (standard, 30s refresh), **ValidatorsHacker** (`/validators/hacker`: 4 independent polling loops), **ValidatorDetail** (`/validators/:address`: live proposer badge, heatmap, perf metrics), **Directory**, **Usage** (`/usage`: chain and realm activity from the gnomonitoring realm usage API; realm drawer in `components/usage/`) |
 | `components/layout/` | **Sidebar.tsx** (3-section nav), **TopBar.tsx** (badges + wallet + NotificationBell), **MobileTabBar.tsx** (5-tab mobile), **BottomSheet.tsx** (slide-up modal), **Layout.tsx** (composer) |
 | `components/directory/` | **DAOCard.tsx** (rich card), **FeaturedDAOs.tsx** (carousel) |
 | `components/multisig/ProgressBar.tsx` | K-of-N threshold visualization |
@@ -99,6 +99,7 @@ The classic site is [memba.samourai.app](https://memba.samourai.app). The separa
 | `lib/dao/voteScanner.ts` | Cross-DAO unvoted proposal scanner (5×5 cap, cache, rate limit) |
 | `lib/dao/shared.ts` | Shared DAO utilities (isGovDAO, encodedSlug, config constants) |
 | `lib/gnomonitoring.ts` | gnomonitoring API client (uptime, participation metrics) |
+| `lib/realmUsage.ts` | gnomonitoring realm usage API client (`/api/realms/summary`, `top`, `realm`, `packages`); failures throw `RealmUsageError` with a kind (unavailable, retention, bad-request, busy, network); hooks in `hooks/useRealmUsage.ts` (10-min staleTime, no polling, no retry on 400) |
 | `lib/errorMessages.ts` | Human-friendly error translation layer (chain errors → user messages) |
 | `lib/gasConfig.ts` | Centralized gas configuration (gasFee, gasWanted per operation type) |
 | `components/ui/JitsiPiPOverlay.tsx` | PiP portal overlay (draggable, insertBefore DOM, expand/close) |
