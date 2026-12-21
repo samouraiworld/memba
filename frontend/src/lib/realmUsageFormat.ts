@@ -14,10 +14,14 @@ export function formatCount(n: number): string {
     return Math.abs(n) >= 100_000 ? compact.format(n) : whole.format(n)
 }
 
-/** A 0..1 ratio as a percentage; null (no calls) as an em dash. */
+/**
+ * A 0..1 ratio as a percentage; null (no calls) or a non-finite value as an
+ * em dash. A value outside 0..1 is clamped, so it never shows as a negative
+ * percent or more than 100%.
+ */
 export function formatRate(rate: number | null): string {
     if (rate === null || !Number.isFinite(rate)) return "—"
-    const pct = rate * 100
+    const pct = Math.min(1, Math.max(0, rate)) * 100
     if (pct > 0 && pct < 0.1) return "<0.1%"
     return `${pct.toFixed(pct >= 10 ? 0 : 1)}%`
 }
@@ -68,6 +72,23 @@ export function formatBucket(iso: string, bucket: "hour" | "day"): string {
     return bucket === "hour"
         ? d.toLocaleTimeString("en-US", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
         : d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
+}
+
+/**
+ * Chart axis labels for a series. A rolling 24h window starts and ends inside
+ * the same hour of two days, so its first and last hour labels repeat: those
+ * get the day too ("Dec 13, 15:00").
+ */
+export function formatBucketLabels(buckets: string[], bucket: "hour" | "day"): string[] {
+    const labels = buckets.map(b => formatBucket(b, bucket))
+    if (bucket !== "hour") return labels
+    const count = new Map<string, number>()
+    for (const l of labels) count.set(l, (count.get(l) ?? 0) + 1)
+    return labels.map((l, i) => {
+        if ((count.get(l) ?? 0) < 2) return l
+        const day = new Date(buckets[i]).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
+        return `${day}, ${l}`
+    })
 }
 
 /** Last path segment, for compact labels: gno.land/r/demo/boards → boards. */

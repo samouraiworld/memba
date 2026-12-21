@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { formatBucket, formatBytesDelta, formatCount, formatFees, formatRate, formatUtc, shortPkgName } from "./realmUsageFormat"
+import { formatBucket, formatBucketLabels, formatBytesDelta, formatCount, formatFees, formatRate, formatUtc, shortPkgName } from "./realmUsageFormat"
 
 describe("realm usage formatting", () => {
     it("formats counts, compact past 100k", () => {
@@ -13,6 +13,13 @@ describe("realm usage formatting", () => {
         expect(formatRate(0.025)).toBe("2.5%")
         expect(formatRate(0.0004)).toBe("<0.1%")
         expect(formatRate(0.5)).toBe("50%")
+    })
+
+    it("keeps an abnormal failure rate between 0% and 100%", () => {
+        expect(formatRate(1.7)).toBe("100%")
+        expect(formatRate(-0.2)).toBe("0.0%")
+        expect(formatRate(Number.POSITIVE_INFINITY)).toBe("—")
+        expect(formatRate(Number.NaN)).toBe("—")
     })
 
     it("formats fees in GNOT", () => {
@@ -32,6 +39,13 @@ describe("realm usage formatting", () => {
         expect(formatUtc("2026-12-14T13:12:00Z")).toBe("Dec 14, 2026, 13:12 UTC")
         expect(formatBucket("2026-12-14T13:00:00Z", "hour")).toBe("13:00")
         expect(formatBucket("2026-12-14T00:00:00Z", "day")).toBe("Dec 14")
+    })
+
+    it("adds the day to hour labels that would repeat in a rolling 24h window", () => {
+        const buckets = ["2026-12-13T15:00:00Z", "2026-12-13T16:00:00Z", "2026-12-14T14:00:00Z", "2026-12-14T15:00:00Z"]
+        expect(formatBucketLabels(buckets, "hour")).toEqual(["Dec 13, 15:00", "16:00", "14:00", "Dec 14, 15:00"])
+        expect(formatBucketLabels(buckets.slice(1), "hour")).toEqual(["16:00", "14:00", "15:00"])
+        expect(formatBucketLabels(["2026-12-13T00:00:00Z", "2026-12-14T00:00:00Z"], "day")).toEqual(["Dec 13", "Dec 14"])
     })
 
     it("shortens a package path to its last segment", () => {
