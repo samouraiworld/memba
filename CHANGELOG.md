@@ -35,6 +35,7 @@ Full changelogs are split by version range for easier navigation:
 ### Frontend bundle chunking for TanStack Query (2026-12-18)
 
 - Split `@tanstack/*` into a dedicated `vendor-query` Rollup chunk in `frontend/vite.config.ts` so TanStack Query caches independently from the main entry chunk and restores headroom below the 600 KB CI budget.
+
 ### Usage page follow-ups (2026-12-21)
 
 - The realm drawer in a background Memba OS window is no longer modal, ignores Escape and does not take the focus, so it no longer blocks the shell shortcuts (⌘K, ⌥W) nor raises its window. Outside Memba OS nothing changes.

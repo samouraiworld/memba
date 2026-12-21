@@ -82,12 +82,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # Same version string as the old Fly-to-GHCR mirror, so existing rollback
-      # tags keep their meaning: on this shallow checkout (no tags fetched)
-      # `git describe --tags --always` is the 7-character commit SHA.
+      # The 7-character commit SHA: the tag scheme of the old Fly-to-GHCR mirror
+      # (its shallow `git describe --tags --always` gave the same string), so
+      # existing rollback tags keep their meaning. Also the APP_VERSION baked in.
       - name: Compute version
         id: tag
-        run: echo "version=$(git describe --tags --always)" >> "$GITHUB_OUTPUT"
+        run: echo "version=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -146,7 +146,10 @@ jobs:
     # main only: the run checks out the selected branch, and its fly.toml
     # ([env], mounts, vm) is deployed with the image. A dispatch from another
     # branch is skipped.
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'samouraiworld/memba'
     runs-on: ubuntu-latest
     # Queue, never cancel, an in-flight deploy mid-traffic-flip.
     concurrency:
@@ -186,6 +189,8 @@ jobs:
       # W3.1 (INF-1): SHA-pinned — @master on the DEPLOY path meant any
       # upstream push could alter the release pipeline unreviewed. Tag: v1.4.
       - uses: superfly/flyctl-actions/setup-flyctl@dfdfedc86b296f5e5384f755a18bf400409a15d0 # v1.4
+        with:
+          version: 0.5.38
 
       - name: Deploy
         env:

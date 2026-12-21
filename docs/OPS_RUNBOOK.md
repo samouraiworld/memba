@@ -146,7 +146,7 @@ deliberately carries no game flags).
 
 ### 3.1 Deploy pipeline
 
-* **Backend**: merge builds the image; it does not deploy. A push to `main` touching `backend/**` runs `.github/workflows/deploy-backend.yml`: the `ci-backend` gate (build + race-test + govulncheck + lint), then GitHub Actions builds `backend/Dockerfile` and pushes it to `ghcr.io/samouraiworld/memba-backend`, tagged with the 7-character commit SHA (`git describe --tags --always`, the same scheme as the older mirrored tags) and the full commit SHA. The pushed digest is in the run summary. **Fly deploy** = Actions > Deploy Backend > Run workflow with the digest from the build summary: it runs `flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest>` (Fly builds nothing; `[deploy] strategy = "rolling"` per `fly.toml`).
+* **Backend**: merge builds the image; it does not deploy. A push to `main` touching `backend/**` runs `.github/workflows/deploy-backend.yml`: the `ci-backend` gate (build + race-test + govulncheck + lint), then GitHub Actions builds `backend/Dockerfile` and pushes it to `ghcr.io/samouraiworld/memba-backend`, tagged with the 7-character commit SHA (the same scheme as the older mirrored tags) and the full commit SHA. The pushed digest is in the run summary. **Fly deploy** = Actions > Deploy Backend > Run workflow with the digest from the build summary: it runs `flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest>` (Fly builds nothing; `[deploy] strategy = "rolling"` per `fly.toml`).
 * **Frontend**: production deploys are **Netlify-native** (Git integration; `netlify.toml` → `npm run build`, publish `frontend/dist` — this is what applies the SPA fallback and the CSP/security headers). A push to `main` touching `frontend/**` additionally triggers `.github/workflows/deploy-frontend.yml` as a **CI gate only** (typecheck + lint + safety-gate + build + test + bundle-size + `npm audit --omit=dev` — **no `|| true`**); its Actions deploy job (`nwtgck/actions-netlify`) was hard-disabled 2026-06-25 and **removed 2026-07-11** — it bypassed `netlify.toml`. Sentry source-map upload rides the Netlify production build via the Vite plugin when `SENTRY_AUTH_TOKEN` is set in the Netlify env (the plugin no-ops gracefully when unset).
 * **Concurrency**: the Fly deploy job uses `cancel-in-progress: false` — a second dispatch waits rather than canceling an in-flight deploy mid-traffic-flip. GitHub keeps only the newest waiting dispatch: a third one cancels the second. Image builds have no concurrency group, so every backend commit gets its own image.
 * **Dispatch rules**: the deploy runs from `main` only, and uses `backend/fly.toml` from main HEAD at dispatch time, also when an older digest is redeployed. The digest in the build summary is authoritative: re-running a build pushes a new digest under the same tags. Frontend build serialization is Netlify's own deploy queue.
@@ -259,21 +259,27 @@ ceremony). The feed tailer also logs a `feed tailer: progress` heartbeat every
 
 Memba runs **rolling** deploys (`fly.toml` `[deploy] strategy = "rolling"`) because the single shared-cpu-1x machine has a persistent volume — bluegreen is unsupported under those constraints. Expect ≤ 30 s of restart downtime per deploy.
 
-**Canonical path** — Fly's own release ledger:
+**Rollback** = redeploy an older image by digest. flyctl has no `releases rollback` command.
 
-```bash
-flyctl releases list -a memba-backend          # find the last-good release ID
-flyctl releases rollback <id> -a memba-backend # instant; redeploys that release's image (GHCR digest for releases deployed by dispatch)
-```
+1. Find the last good image:
 
-**Fallback** — when Fly garbage-collects an old image (retention is undocumented and assumed shallow), redeploy an older GHCR image: Actions > Deploy Backend > Run workflow with that image's digest (from its build run summary, or from its tag):
+   ```bash
+   flyctl releases --image -a memba-backend   # the 25 latest releases with their image reference
+   ```
 
-```bash
-# Resolve a tag (7-character commit SHA) to its digest:
-docker buildx imagetools inspect ghcr.io/samouraiworld/memba-backend:<short-sha> | grep '^Digest:'
-```
+   Releases deployed by dispatch show `ghcr.io/samouraiworld/memba-backend@sha256:...`. Older releases show a Fly registry reference (`registry.fly.io/memba-backend:deployment-...`) that does not name the commit: find the commit on `main` from the release date (`git log --first-parent origin/main -- backend`). Its GHCR copy, if any, is tagged with the 7-character commit SHA:
 
-The dispatch always deploys `backend/fly.toml` from main HEAD, not the `fly.toml` of the image's commit. Before redeploying an older digest, check `git diff <short-sha> origin/main -- backend/fly.toml`; if `[env]` or mounts changed in a way the old binary cannot handle, use the canonical `flyctl releases rollback` path above instead, or check with whoever owns the Fly app.
+   ```bash
+   docker buildx imagetools inspect ghcr.io/samouraiworld/memba-backend:<short-sha> | grep '^Digest:'
+   ```
+
+   The old mirror was best-effort, so that tag can be missing. Then, while Fly still keeps the image, an operator with Fly access redeploys the Fly reference itself from `backend/`: `flyctl deploy --image registry.fly.io/memba-backend:deployment-... -a memba-backend`.
+
+2. Actions > Deploy Backend > Run workflow with that digest.
+
+**`fly.toml` skew.** The dispatch always deploys `backend/fly.toml` from main HEAD, not the `fly.toml` of the image's commit. Check `git diff <short-sha> origin/main -- backend/fly.toml` first. If `[env]` or mounts changed in a way the old binary cannot handle, an operator with Fly access deploys from a checkout of that commit instead: `cd backend && flyctl deploy --image ghcr.io/samouraiworld/memba-backend@<digest> -a memba-backend`.
+
+**Database: migrations are forward-only.** `backend/internal/db/db.go` applies each `migrations/*.sql` once and has no down step. An older binary keeps running on the newer schema. Before rolling back past a release that added a migration, check that the old code works with the new tables and columns; otherwise restore a volume snapshot (§4.3).
 
 **MTTR target**: < 5 min from incident detection to traffic restoration.
 
@@ -453,7 +459,7 @@ cd frontend && npm audit --audit-level=high --omit=dev
 cd frontend && npm ls @clerk/shared dompurify
 
 # Fly
-flyctl releases list -a memba-backend
+flyctl releases --image -a memba-backend
 flyctl logs -a memba-backend --since 30m
 fly volumes snapshots list memba_data
 fly machine list -a memba-backend
