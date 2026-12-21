@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -356,5 +357,83 @@ func TestRateLimits(t *testing.T) {
 	}
 	if r := h.exchange("x", strings.Repeat("v", 43), basicAuth(testClientID, "wrong")); r.Code != http.StatusTooManyRequests {
 		t.Fatalf("fourth token call from the IP: %d", r.Code)
+	}
+}
+
+// MEMBA_ENV=production makes every issuer strict, a loopback one included,
+// as FLY_APP_NAME does.
+func TestConfigFromEnvStrictMembaEnv(t *testing.T) {
+	base := prodEnv(t)
+	delete(base, "FLY_APP_NAME")
+	dev := map[string]string{
+		IssuerEnv: "http://localhost:8090", SigningKeyEnv: base[SigningKeyEnv], KIDEnv: testKID,
+		ClientsEnv: clientsJSON(t, "http://localhost:8080/realms/x/broker/adena/endpoint"), SubjectSecretEnv: base[SubjectSecretEnv],
+	}
+	if _, err := ConfigFromEnv(envOf(dev)); err != nil {
+		t.Fatalf("loopback dev config: %v", err)
+	}
+	dev["MEMBA_ENV"] = "production"
+	if _, err := ConfigFromEnv(envOf(dev)); err == nil {
+		t.Fatal("MEMBA_ENV=production accepted a dev (http, loopback) issuer")
+	}
+}
+
+// MEMBA_API_HOSTS names API hosts the issuer must not share; on Fly the
+// .fly.dev host is added as well, off Fly it is not.
+func TestAPIHostsEnv(t *testing.T) {
+	base := prodEnv(t)
+	delete(base, "FLY_APP_NAME")
+	base["MEMBA_ENV"] = "production"
+	// Off Fly, production needs the API hosts named; on Fly the .fly.dev host
+	// stands in (prodEnv has no MEMBA_API_HOSTS).
+	if errs := ProductionConfigErrors(envOf(base)); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv+" is required") }) {
+		t.Fatalf("MEMBA_ENV=production off Fly without %s: %v", APIHostsEnv, errs)
+	}
+	if errs := ProductionConfigErrors(envOf(prodEnv(t))); len(errs) != 0 {
+		t.Fatalf("on Fly without %s: %v", APIHostsEnv, errs)
+	}
+	for _, blank := range []string{" , ", "\r", "\n", ","} {
+		if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: blank})); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv+" is required") }) {
+			t.Fatalf("blank %s=%q off Fly: %v", APIHostsEnv, blank, errs)
+		}
+	}
+	base[APIHostsEnv] = "api.memba.club"
+	if errs := ProductionConfigErrors(envOf(base)); len(errs) != 0 {
+		t.Fatalf("complete config under MEMBA_ENV: %v", errs)
+	}
+	rejected := map[string]map[string]string{
+		"bare host":           {APIHostsEnv: "api.memba.club", IssuerEnv: "https://api.memba.club"},
+		"second of a list":    {APIHostsEnv: " other.example , api.memba.club ", IssuerEnv: "https://api.memba.club"},
+		"case and https port": {APIHostsEnv: "API.Memba.Club:443", IssuerEnv: "https://api.memba.club"},
+		"URL form":            {APIHostsEnv: "https://api.memba.club", IssuerEnv: "https://api.memba.club"},
+		"other port":          {APIHostsEnv: "api.memba.club:8443", IssuerEnv: "https://api.memba.club"},
+		"trailing dot":        {APIHostsEnv: "api.memba.club.", IssuerEnv: "https://api.memba.club"},
+		"IPv6":                {APIHostsEnv: "[2001:db8::1]", IssuerEnv: "https://[2001:db8::1]"},
+	}
+	for name, over := range rejected {
+		t.Run(name, func(t *testing.T) {
+			errs := ProductionConfigErrors(with(base, over))
+			if !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, "API or CORS host") }) {
+				t.Fatalf("issuer on an API host accepted: %v", errs)
+			}
+		})
+	}
+	if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: "api.memba.club"})); len(errs) != 0 {
+		t.Fatalf("issuer on its own host: %v", errs)
+	}
+	for _, bad := range []string{"api.memba.club/v1", "api memba", "https://", "ftp://api.memba.club", "http://api.memba.club",
+		"bücher.example", "*.memba.club", "api.memba.club:", "api.memba.club:99999", "user@api.memba.club"} {
+		if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: bad})); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv) }) {
+			t.Fatalf("malformed %s=%q accepted: %v", APIHostsEnv, bad, errs)
+		}
+	}
+	// The Fly host is derived from FLY_APP_NAME only.
+	fly := with(base, map[string]string{IssuerEnv: "https://memba-backend.fly.dev"})
+	if errs := ProductionConfigErrors(fly); len(errs) != 0 {
+		t.Fatalf("off Fly the .fly.dev host is not an API host: %v", errs)
+	}
+	onFly := with(base, map[string]string{IssuerEnv: "https://memba-backend.fly.dev", "FLY_APP_NAME": "memba-backend"})
+	if errs := ProductionConfigErrors(onFly); len(errs) == 0 {
+		t.Fatal("on Fly the .fly.dev host must stay an API host")
 	}
 }

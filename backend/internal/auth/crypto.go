@@ -281,8 +281,8 @@ func sessionPubkeysAccepted() bool {
 //   - Default / unset / "0" / "false": empty sigs REJECTED (secure posture).
 //   - Explicit opt-in "1" / "true": empty sigs ACCEPTED (dev mode only).
 //
-// Production (FLY_APP_NAME set) refuses to start with it on (cmd/memba
-// productionConfigErrors).
+// Production (FLY_APP_NAME set or MEMBA_ENV=production, deployenv.Production)
+// refuses to start with it on (cmd/memba productionConfigErrors).
 const AllowUnsignedAuthEnv = "MEMBA_ALLOW_UNSIGNED_AUTH"
 
 // UnsignedAuthAllowed reports whether logins without a signature are accepted
