@@ -18,6 +18,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/samouraiworld/memba/backend/internal/auth"
+	"github.com/samouraiworld/memba/backend/internal/deployenv"
 )
 
 // Environment variables of the micro-IdP. An empty IssuerEnv disables it.
@@ -28,6 +29,7 @@ const (
 	PreviousKeysEnv     = "MEMBA_IDP_PREVIOUS_KEYS"
 	ClientsEnv          = "MEMBA_IDP_CLIENTS"
 	SubjectSecretEnv    = "MEMBA_IDP_SUBJECT_SECRET"
+	APIHostsEnv         = "MEMBA_API_HOSTS"
 	KeycloakIssuerEnv   = "MEMBA_KEYCLOAK_ISSUER"
 	KeycloakClientIDEnv = "MEMBA_KEYCLOAK_CLIENT_ID"
 )
@@ -67,11 +69,12 @@ func (c Config) Enabled() bool { return c.Issuer != "" }
 // ConfigFromEnv reads the IdP configuration. An empty MEMBA_IDP_ISSUER gives
 // the disabled zero Config. Any other value must configure a complete IdP:
 // a partial configuration is an error, never a partly working issuer. The
-// production rules apply as well in production (FLY_APP_NAME set) and to any
-// issuer whose host is not loopback: only an issuer on localhost, 127.0.0.0/8
-// or ::1 runs as a dev IdP (http allowed, Keycloak realm optional).
+// production rules apply as well in production (FLY_APP_NAME set or
+// MEMBA_ENV=production, deployenv.Production) and to any issuer whose host is
+// not loopback: only an issuer on localhost, 127.0.0.0/8 or ::1 runs as a dev
+// IdP (http allowed, Keycloak realm optional).
 func ConfigFromEnv(getenv func(string) string) (Config, error) {
-	strict := getenv("FLY_APP_NAME") != "" || !loopbackIssuer(strings.TrimSpace(getenv(IssuerEnv)))
+	strict := deployenv.Production(getenv) || !loopbackIssuer(strings.TrimSpace(getenv(IssuerEnv)))
 	cfg, problems := parseConfig(getenv, strict)
 	if len(problems) > 0 {
 		return Config{}, errors.New(strings.Join(problems, "; "))
@@ -209,7 +212,17 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 			bad("%s is required when %s is set", KeycloakClientIDEnv, IssuerEnv)
 		}
 		if cfg.issuerHost != "" {
-			for _, host := range apiHosts(getenv) {
+			hosts, badHosts := apiHosts(getenv)
+			for _, entry := range badHosts {
+				bad("%s: %q is not a host name (host or host:port, or an https URL with no path)", APIHostsEnv, entry)
+			}
+			// On Fly the API host comes from FLY_APP_NAME. Elsewhere only the
+			// operator knows it: without it the check below would compare the
+			// issuer with the app's own hosts only.
+			if deployenv.Production(getenv) && !deployenv.OnFly(getenv) && len(apiHostEntries(getenv)) == 0 {
+				bad("%s is required in production off Fly when %s is set: list the hosts the API is served on", APIHostsEnv, IssuerEnv)
+			}
+			for _, host := range hosts {
 				// Without the port: browsers share cookies, __Host- ones
 				// included, across the ports of one host name.
 				if hostName(host) == hostName(cfg.issuerHost) {
@@ -231,13 +244,21 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 	return cfg, problems
 }
 
-// apiHosts are the hosts the API and the app are served on: the Fly app host,
-// the CORS origins and the login domains, in normalizeHost's form (login
-// domains and the Fly host as https hosts).
-func apiHosts(getenv func(string) string) []string {
-	var hosts []string
-	if app := strings.TrimSpace(getenv("FLY_APP_NAME")); app != "" {
+// apiHosts are the hosts the API and the app are served on: the Fly app host
+// (on Fly only), the MEMBA_API_HOSTS entries, the CORS origins and the login
+// domains, in normalizeHost's form (login domains, the Fly host and bare
+// MEMBA_API_HOSTS entries as https hosts). bad lists the MEMBA_API_HOSTS
+// entries that are not a host.
+func apiHosts(getenv func(string) string) (hosts, bad []string) {
+	if app := strings.TrimSpace(getenv(deployenv.FlyAppEnv)); app != "" {
 		hosts = append(hosts, normalizeHost(app+".fly.dev", "https://"))
+	}
+	for _, entry := range apiHostEntries(getenv) {
+		if host, ok := parseAPIHost(entry); ok {
+			hosts = append(hosts, host)
+		} else {
+			bad = append(bad, entry)
+		}
 	}
 	for _, origin := range strings.Split(getenv("CORS_ORIGINS"), ",") {
 		origin = strings.TrimSpace(origin)
@@ -255,7 +276,41 @@ func apiHosts(getenv func(string) string) []string {
 			hosts = append(hosts, normalizeHost(d, "https://"))
 		}
 	}
-	return hosts
+	return hosts, bad
+}
+
+// apiHostEntries are the non-blank MEMBA_API_HOSTS entries, trimmed.
+func apiHostEntries(getenv func(string) string) []string {
+	var entries []string
+	for _, entry := range strings.Split(getenv(APIHostsEnv), ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// parseAPIHost reads one MEMBA_API_HOSTS entry: a host or host:port
+// (api.memba.club), or an https URL with no path (https://api.memba.club). It
+// returns the host in normalizeHost's form.
+func parseAPIHost(entry string) (string, bool) {
+	raw := entry
+	if !strings.Contains(entry, "://") {
+		raw = "https://" + entry
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(entry, " \t") {
+		return "", false
+	}
+	host := normalizeHost(u.Host, raw)
+	// The host must be one a browser writes in an origin (ASCII, canonical
+	// IP, valid port), the form the issuer host is compared in: a Unicode
+	// name or a wildcard would never match it.
+	if auth.CheckSignDataOrigin("https://"+host) != nil {
+		return "", false
+	}
+	return host, true
 }
 
 // parseSigningKey reads the base64 of a PKCS#8 PEM P-256 private key.
