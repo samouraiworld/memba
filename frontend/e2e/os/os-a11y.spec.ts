@@ -169,7 +169,7 @@ for (const scheme of ['light', 'dark'] as const) {
         })
 
         test('Feed native enabled window', async ({ page }) => {
-            await page.route(/memba\.v1\.|memba-backend\.fly\.dev/, route => route.fulfill({ status: 503, body: 'offline' }))
+            await page.route(/memba\.v1\.|memba-backend\.fly\.dev|api\.memba\.club/, route => route.fulfill({ status: 503, body: 'offline' }))
             await page.goto(`${OS_FLAGS_ON}/os/feed`)
             const feed = page.getByRole('region', { name: 'Feed', exact: true })
             await expect(feed.getByRole('heading', { name: 'Community posts' })).toBeVisible()

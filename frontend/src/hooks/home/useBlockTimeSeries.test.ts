@@ -22,7 +22,7 @@ import { computeBlockIntervals } from "./useBlockTimeSeries"
 
 // ── Mock config: getIndexerUrl returns the proxy path ─────────────────────────
 vi.mock("../../lib/config", () => ({
-    getIndexerUrl: vi.fn(() => "https://memba-backend.fly.dev/api/indexer"),
+    getIndexerUrl: vi.fn(() => "https://api.memba.club/api/indexer"),
 }))
 
 const configMod = await import("../../lib/config")
@@ -97,7 +97,7 @@ describe("computeBlockIntervals", () => {
 describe("useBlockTimeSeries", () => {
     beforeEach(() => {
         vi.restoreAllMocks()
-        vi.mocked(configMod.getIndexerUrl).mockReturnValue("https://memba-backend.fly.dev/api/indexer")
+        vi.mocked(configMod.getIndexerUrl).mockReturnValue("https://api.memba.club/api/indexer")
     })
 
     it("POSTs to the backend proxy path (getIndexerUrl), not a direct indexer URL", async () => {
@@ -112,7 +112,7 @@ describe("useBlockTimeSeries", () => {
 
         expect(spy).toHaveBeenCalled()
         for (const call of spy.mock.calls) {
-            expect(String(call[0])).toBe("https://memba-backend.fly.dev/api/indexer")
+            expect(String(call[0])).toBe("https://api.memba.club/api/indexer")
             expect(String(call[0])).not.toMatch(/indexer\.test13/)
         }
     })

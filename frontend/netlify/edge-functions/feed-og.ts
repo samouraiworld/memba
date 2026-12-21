@@ -19,12 +19,26 @@
  *   curl -A 'Mozilla/5.0 ...'  https://<preview>/feed/post/1 → normal SPA html
  * See docs/features/FEED_OG_RUNBOOK.md.
  */
-import { isBotUserAgent, renderOgPage, type OgPost } from "../../src/lib/feedOg.ts"
+import { isBotUserAgent, renderOgPage, resolveFeedOgBackend, type OgPost } from "../../src/lib/feedOg.ts"
 
-// Same prod backend the frontend + netlify.toml CSP already point at.
-const BACKEND = "https://memba-backend.fly.dev"
-const THREAD_RPC = `${BACKEND}/memba.v1.MultisigService/GetFeedThread`
 const FETCH_TIMEOUT_MS = 2000
+
+// Netlify exposes site environment variables to edge functions through the
+// `Netlify` global. It is absent under vitest, so read it defensively.
+interface NetlifyGlobal {
+    env?: { get?: (name: string) => string | undefined }
+}
+
+// Same backend the app is built with (VITE_API_URL); the Fly host when unset.
+function threadRpcUrl(): string {
+    let configured: string | undefined
+    try {
+        configured = (globalThis as { Netlify?: NetlifyGlobal }).Netlify?.env?.get?.("VITE_API_URL")
+    } catch {
+        configured = undefined
+    }
+    return `${resolveFeedOgBackend(configured)}/memba.v1.MultisigService/GetFeedThread`
+}
 
 // Minimal shape of the Netlify edge Context we use (avoids a dep import).
 interface EdgeContext {
@@ -54,7 +68,7 @@ export default async function handler(request: Request, context: EdgeContext): P
         const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
         let res: Response
         try {
-            res = await fetch(THREAD_RPC, {
+            res = await fetch(threadRpcUrl(), {
                 method: "POST",
                 headers: { "content-type": "application/json" },
                 body: JSON.stringify({ postId: id, limit: 1 }),

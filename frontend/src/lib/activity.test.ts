@@ -212,7 +212,7 @@ describe("parseActivity — diversity & humanized titles", () => {
 
 // ── fetchAddressActivity — by-address indexer reads ──────────────────────────
 
-const INDEXER = "https://memba-backend.fly.dev/api/indexer"
+const INDEXER = "https://api.memba.club/api/indexer"
 const ADDR = "g1k7asng8uzf74xs0tsrfwytldl76hs4l3asglym"
 
 /** Build a fetch mock that answers each GraphQL op by inspecting the query text.
