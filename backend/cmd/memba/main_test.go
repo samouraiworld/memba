@@ -20,6 +20,8 @@ import (
 // missing bearer can never silently expose the endpoint publicly.
 func TestMetricsAuthMiddleware(t *testing.T) {
 	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	// MEMBA_ENV=production in the caller's shell would also fail closed: pin it.
+	t.Setenv("MEMBA_ENV", "")
 
 	t.Run("unset env off-Fly leaves metrics open (dev convenience)", func(t *testing.T) {
 		t.Setenv("METRICS_BEARER", "")
@@ -588,6 +590,13 @@ func TestProductionConfigErrors_MembaEnv(t *testing.T) {
 	// would key on the proxy address); on Fly or with the opt-in it is not.
 	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production"})); !has(warns, "TRUSTED_PROXY") {
 		t.Fatalf("off Fly without TRUSTED_PROXY: want a warning, got %v", warns)
+	}
+	// A value that leaves proxy trust off (an explicit 0 or a typo) is warned
+	// about too: the warning follows trustProxyFrom, not the variable's presence.
+	for _, v := range []string{"0", "ture"} {
+		if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production", "TRUSTED_PROXY": v})); !has(warns, "TRUSTED_PROXY") {
+			t.Fatalf("off Fly with TRUSTED_PROXY=%q: want a warning, got %v", v, warns)
+		}
 	}
 	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production", "TRUSTED_PROXY": "1"})); has(warns, "TRUSTED_PROXY") {
 		t.Fatalf("off Fly with TRUSTED_PROXY=1: no proxy warning wanted, got %v", warns)

@@ -39,6 +39,11 @@ type FeedCursor struct {
 // so the counts come from one snapshot and no row or page is written. As with
 // any WAL reader, SQLite may create the -shm and an empty -wal file next to a
 // database that has none; the database file itself is left byte for byte.
+// On a truly read-only mount (a read-only volume or snapshot) of a WAL
+// database with no -shm file, SQLite cannot create it and the open fails
+// with SQLITE_CANTOPEN: run it where the directory is writable, or copy the
+// files first. statsTimeout is the deadline of the SQL context every query
+// runs under.
 // Invoked via `memba db-stats` because the runtime image ships no sqlite3 CLI.
 // The file must exist: SQLite would otherwise create an empty database.
 func Stats(path string) (StatsReport, error) {

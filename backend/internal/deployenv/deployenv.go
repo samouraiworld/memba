@@ -36,7 +36,7 @@ func OnFly(getenv func(string) string) bool {
 
 // UnknownEnv reports a MEMBA_ENV value other than empty, production or
 // development: most likely a typo (such as "prod") that leaves the backend in
-// dev mode. Startup warns about it.
+// dev mode. Startup refuses it (productionConfigErrors).
 func UnknownEnv(getenv func(string) string) bool {
 	switch strings.ToLower(strings.TrimSpace(getenv(EnvVar))) {
 	case "", production, development:

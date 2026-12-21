@@ -101,8 +101,9 @@ func productionConfigWarnings(getenv func(string) string) []string {
 	if deployenv.OnFly(getenv) && strings.EqualFold(strings.TrimSpace(getenv(deployenv.EnvVar)), "development") {
 		warns = append(warns, deployenv.EnvVar+"=development is ignored: FLY_APP_NAME is set, so the server runs in production mode.")
 	}
-	if !deployenv.OnFly(getenv) && strings.TrimSpace(getenv("TRUSTED_PROXY")) == "" {
-		warns = append(warns, "TRUSTED_PROXY is unset off Fly — rate limits key on the connection address; behind a reverse proxy every client then shares the proxy's limits. Set TRUSTED_PROXY=1 once the proxy overwrites X-Forwarded-For and clears Fly-Client-IP.")
+	// Follows trustProxyFrom, so TRUSTED_PROXY=0 or a typo is warned about too.
+	if !deployenv.OnFly(getenv) && !trustProxyFrom(getenv) {
+		warns = append(warns, "TRUSTED_PROXY is not enabled off Fly — rate limits key on the connection address; behind a reverse proxy every client then shares the proxy's limits. Set TRUSTED_PROXY=1 once the proxy overwrites X-Forwarded-For and clears Fly-Client-IP.")
 	}
 	// Same emptiness rule as service.questAdminAddresses: blanks and stray commas
 	// resolve to no admins.
