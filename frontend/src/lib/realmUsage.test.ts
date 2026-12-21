@@ -219,6 +219,18 @@ describe("fillRealmUsageSeries", () => {
         expect(hours[23]).toBe("14:00")
     })
 
+    it("keeps both partial hours of a rolling 24h window", () => {
+        const d = detail({
+            period: "24h", series_bucket: "hour", from: "2026-12-13T15:30:00Z", to: "2026-12-14T15:30:00Z",
+            coverage: coverage({ first_enabled_at: "2026-11-01T00:00:00Z" }),
+            series: [point("2026-12-13T15:00:00Z", 1), point("2026-12-14T15:00:00Z", 2)],
+        })
+        const out = fillRealmUsageSeries(d)
+        expect(out).toHaveLength(25)
+        expect(out[0].calls).toBe(1)
+        expect(out[24].calls).toBe(2)
+    })
+
     it("drops a point whose bucket does not parse", () => {
         const d = detail({
             from: "2026-12-07T00:00:00Z", to: "2026-12-09T00:00:00Z",

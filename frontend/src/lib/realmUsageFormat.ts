@@ -74,6 +74,23 @@ export function formatBucket(iso: string, bucket: "hour" | "day"): string {
         : d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
 }
 
+/**
+ * Chart axis labels for a series. A rolling 24h window starts and ends inside
+ * the same hour of two days, so its first and last hour labels repeat: those
+ * get the day too ("Dec 13, 15:00").
+ */
+export function formatBucketLabels(buckets: string[], bucket: "hour" | "day"): string[] {
+    const labels = buckets.map(b => formatBucket(b, bucket))
+    if (bucket !== "hour") return labels
+    const count = new Map<string, number>()
+    for (const l of labels) count.set(l, (count.get(l) ?? 0) + 1)
+    return labels.map((l, i) => {
+        if ((count.get(l) ?? 0) < 2) return l
+        const day = new Date(buckets[i]).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" })
+        return `${day}, ${l}`
+    })
+}
+
 /** Last path segment, for compact labels: gno.land/r/demo/boards → boards. */
 export function shortPkgName(path: string): string {
     return path.split("/").filter(Boolean).pop() || path

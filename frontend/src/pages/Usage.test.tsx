@@ -17,6 +17,10 @@ vi.mock("../lib/config", () => ({
     GNO_MONITORING_CHAIN: "gnoland-1",
     GNO_MONITORING_API_URL: "https://gnomonitoring.example.com",
 }))
+// jsdom has no layout, so the real trap never finds a focusable element: record
+// whether the drawer asks for it instead.
+const focusTrap = vi.hoisted(() => vi.fn())
+vi.mock("../hooks/useFocusTrap", () => ({ useFocusTrap: focusTrap }))
 vi.mock("../hooks/useNetwork", () => ({ useNetwork: () => ({ networkKey: "mainnet", chainId: "gnoland-1", label: "Gno.land Mainnet" }) }))
 
 import { Usage } from "./Usage"
@@ -56,9 +60,9 @@ function NavigateProbe() {
     return null
 }
 
-function mount(path = "/usage", windowActive = true) {
-    const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
-    return render(
+let client: QueryClient
+function tree(path: string, windowActive: boolean) {
+    return (
         <MemoryRouter initialEntries={[path]}>
             <QueryClientProvider client={client}>
                 <WindowActivityContext.Provider value={windowActive}>
@@ -67,8 +71,13 @@ function mount(path = "/usage", windowActive = true) {
                 <SearchProbe />
                 <NavigateProbe />
             </QueryClientProvider>
-        </MemoryRouter>,
+        </MemoryRouter>
     )
+}
+
+function mount(path = "/usage", windowActive = true) {
+    client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
+    return render(tree(path, windowActive))
 }
 
 const afterCloseAnimation = () => new Promise(resolve => setTimeout(resolve, 300))
@@ -336,6 +345,21 @@ describe("Usage page: realm drawer", () => {
         await afterCloseAnimation()
         expect(screen.getByTestId("usage-drawer")).toBeInTheDocument()
         expect(lastSearch).toContain("realm=")
+    })
+
+    it("does not trap the focus in a background Memba OS window, and does once it is active", async () => {
+        serve(OK)
+        focusTrap.mockClear()
+        const { rerender } = mount("/usage?realm=gno.land/r/demo/boards", false)
+        await screen.findByTestId("usage-drawer")
+        expect(focusTrap).toHaveBeenCalled()
+        expect(focusTrap.mock.calls.every(([, active]) => active === false)).toBe(true)
+        rerender(tree("/usage?realm=gno.land/r/demo/boards", true))
+        expect(focusTrap.mock.lastCall?.[1]).toBe(true)
+        // Once taken, the trap stays when the window goes to the background:
+        // releasing it would move the focus back into this window and raise it.
+        rerender(tree("/usage?realm=gno.land/r/demo/boards", false))
+        expect(focusTrap.mock.lastCall?.[1]).toBe(true)
     })
 
     it("stays open on the new realm when the route changes during the close animation", async () => {

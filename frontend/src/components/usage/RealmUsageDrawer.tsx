@@ -3,7 +3,7 @@
  * time series, top functions and top error kinds. Slide-in panel like the
  * Directory drawer; Escape or the backdrop closes it. In a Memba OS window
  * that is not the active one, the drawer is not modal and ignores Escape, so
- * it does not block the shell shortcuts.
+ * it does not block the shell shortcuts, nor takes the focus.
  *
  * Rendered in a portal: the page wrapper animates with a transform, which would
  * make the fixed panel scroll with the page and clip it. Inside a Memba OS
@@ -21,7 +21,7 @@ import { useRealmUsageDetail } from "../../hooks/useRealmUsage"
 import { useWindowActive } from "../../os/page/WindowActivity"
 import { fillRealmUsageSeries, type RealmUsageDetail, type RealmUsagePeriod } from "../../lib/realmUsage"
 import {
-    formatBucket,
+    formatBucketLabels,
     formatBytesDelta,
     formatCount,
     formatFees,
@@ -76,7 +76,12 @@ export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: Realm
     const visible = opened && !closing
     const panelRef = useRef<HTMLDivElement>(null)
     const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-    useFocusTrap(panelRef, target !== null)
+    // Trap the focus only once the window is active: taking the focus in a
+    // background window would raise it. Once taken, keep it: releasing it moves
+    // the focus back into this window, which raises it too.
+    const [trapFocus, setTrapFocus] = useState(false)
+    if (!trapFocus && target !== null && windowActive) setTrapFocus(true)
+    useFocusTrap(panelRef, trapFocus)
 
     const handleClose = useCallback(() => {
         setClosing(true)
@@ -145,15 +150,19 @@ export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: Realm
 function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
     const [metric, setMetric] = useState<SeriesMetric>("calls")
     const t = detail.totals
-    const data = useMemo(() => fillRealmUsageSeries(detail).map(p => ({
-        label: formatBucket(p.bucket, detail.series_bucket),
-        // A day not rolled up yet has unknown figures: no bar, not a zero bar.
-        succeeded: p.pending ? null : p.calls - p.calls_failed,
-        failed: p.pending ? null : p.calls_failed,
-        gas: p.pending ? null : p.gas_used,
-        fees: p.pending ? null : p.fees_ugnot,
-        storage: p.pending ? null : p.storage_bytes_delta,
-    })), [detail])
+    const data = useMemo(() => {
+        const points = fillRealmUsageSeries(detail)
+        const labels = formatBucketLabels(points.map(p => p.bucket), detail.series_bucket)
+        return points.map((p, i) => ({
+            label: labels[i],
+            // A day not rolled up yet has unknown figures: no bar, not a zero bar.
+            succeeded: p.pending ? null : p.calls - p.calls_failed,
+            failed: p.pending ? null : p.calls_failed,
+            gas: p.pending ? null : p.gas_used,
+            fees: p.pending ? null : p.fees_ugnot,
+            storage: p.pending ? null : p.storage_bytes_delta,
+        }))
+    }, [detail])
     const unrolled = detail.series_bucket === "day" ? detail.coverage.unrolled_days : []
     const formatValue = useCallback((raw: unknown) => {
         const v = typeof raw === "number" ? raw : null

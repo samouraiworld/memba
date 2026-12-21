@@ -25,9 +25,9 @@ Full changelogs are split by version range for easier navigation:
 - Split `@tanstack/*` into a dedicated `vendor-query` Rollup chunk in `frontend/vite.config.ts` so TanStack Query caches independently from the main entry chunk and restores headroom below the 600 KB CI budget.
 ### Usage page follow-ups (2026-12-21)
 
-- The realm drawer in a background Memba OS window is no longer modal and ignores Escape, so it no longer blocks the shell shortcuts (⌘K, ⌥W). Outside Memba OS nothing changes.
+- The realm drawer in a background Memba OS window is no longer modal, ignores Escape and does not take the focus, so it no longer blocks the shell shortcuts (⌘K, ⌥W) nor raises its window. Outside Memba OS nothing changes.
 - A route change to another realm during the drawer's close animation no longer closes the newly opened drawer.
-- The 24-hour series covers the window `[from, to)`: 24 hourly bars, no two bars with the same hour label. A series point whose bucket does not parse is dropped.
+- The series covers the window `[from, to)`: no bar for the bucket that starts at the window end. In the rolling 24-hour window, the first and last hours share an hour label, so those two labels also show the day. A series point whose bucket does not parse is dropped.
 - A failure rate outside 0..1 is shown clamped to 0% or 100%, never as a negative percent.
 - When error kinds have a shorter retention than the period, an empty list says no failed calls since the retention start, instead of none in the whole period.
 
