@@ -51,10 +51,13 @@ export const GITHUB_OAUTH_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID || "
 
 /** Backend API base URL.
  * In dev: empty string → uses Vite proxy.
- * In production: must be set via VITE_API_URL build arg, or falls back to Fly.io. */
+ * In production: set via the VITE_API_URL build variable. The fallback only
+ * applies to a production build without it (the Netlify site sets it for every
+ * deploy context), so it names the host the backend is moving to. Both API
+ * hosts stay in the CSP connect-src lists until the old Fly host is retired. */
 export const API_BASE_URL =
     import.meta.env.VITE_API_URL ||
-    (import.meta.env.PROD ? "https://memba-backend.fly.dev" : "")
+    (import.meta.env.PROD ? "https://api.memba.club" : "")
 
 // ── 3. Gno Networks ──────────────────────────────────────────
 

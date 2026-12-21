@@ -16,6 +16,32 @@
  * @module lib/feedOg
  */
 
+/** Backend the feed-og edge function calls when the site sets no usable
+ *  `VITE_API_URL`. It stays on the Fly host until that host is retired, so a
+ *  deploy without the variable never sends crawler previews to a backend that
+ *  is not live yet. */
+export const DEFAULT_FEED_OG_BACKEND = "https://memba-backend.fly.dev"
+
+/** Backend base URL for the edge function, from the site's `VITE_API_URL` (the
+ *  same variable the app is built with, so one switch moves both). Anything but
+ *  a plain https URL (no credentials, query or fragment) falls back to
+ *  `DEFAULT_FEED_OG_BACKEND`: a crawler card is not worth a request to an
+ *  unexpected host. The trailing slash is dropped so RPC paths join cleanly. */
+export function resolveFeedOgBackend(value: string | null | undefined): string {
+    const raw = value?.trim()
+    if (!raw) return DEFAULT_FEED_OG_BACKEND
+    let url: URL
+    try {
+        url = new URL(raw)
+    } catch {
+        return DEFAULT_FEED_OG_BACKEND
+    }
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+        return DEFAULT_FEED_OG_BACKEND
+    }
+    return `${url.origin}${url.pathname}`.replace(/\/+$/, "")
+}
+
 /** The subset of a FeedPost the OG card needs. Field names match the Connect
  *  JSON of `GetFeedThread` (camelCase). The default codec OMITS proto3 defaults,
  *  so `body` is ABSENT for an empty-body post and `hidden`/`deleted` are absent

@@ -16,7 +16,7 @@ import React from "react"
 import type { ActivityItem } from "../lib/activity"
 
 vi.mock("../lib/activity", () => ({ fetchAddressActivity: vi.fn() }))
-vi.mock("../lib/config", () => ({ getIndexerUrl: vi.fn(() => "https://memba-backend.fly.dev/api/indexer") }))
+vi.mock("../lib/config", () => ({ getIndexerUrl: vi.fn(() => "https://api.memba.club/api/indexer") }))
 
 import { fetchAddressActivity } from "../lib/activity"
 import { getIndexerUrl } from "../lib/config"
@@ -37,7 +37,7 @@ const item = (over: Partial<ActivityItem> = {}): ActivityItem => ({
 describe("useAddressActivity", () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        vi.mocked(getIndexerUrl).mockReturnValue("https://memba-backend.fly.dev/api/indexer")
+        vi.mocked(getIndexerUrl).mockReturnValue("https://api.memba.club/api/indexer")
     })
 
     it("maps the address's activity items", async () => {
@@ -50,7 +50,7 @@ describe("useAddressActivity", () => {
         expect(result.current.available).toBe(true)
         expect(result.current.error).toBe(false)
         expect(vi.mocked(fetchAddressActivity)).toHaveBeenCalledWith(
-            "https://memba-backend.fly.dev/api/indexer", ADDR, expect.objectContaining({ limit: 20 }),
+            "https://api.memba.club/api/indexer", ADDR, expect.objectContaining({ limit: 20 }),
         )
     })
 

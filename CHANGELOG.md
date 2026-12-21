@@ -20,6 +20,12 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Frontend accepts the new API host api.memba.club (2026-12-21)
+
+- Both CSP `connect-src` lists (`netlify.toml` and `frontend/index.html`) allow `https://api.memba.club` next to `https://memba-backend.fly.dev`. The Fly host stays until it is retired, so a switch or a rollback is only a `VITE_API_URL` change. Production still calls the Fly host: the Netlify site sets `VITE_API_URL` for every deploy context.
+- The production fallback of `API_BASE_URL` (a build without `VITE_API_URL`) is now `https://api.memba.club`.
+- The feed-og edge function reads the backend from the site's `VITE_API_URL` and keeps the Fly host when it is unset or not a plain https URL.
+
 ### Backend production mode off Fly (2026-12-21)
 
 - `MEMBA_ENV=production` turns on the production startup checks (ED25519_SEED required, unsigned logins refused, no local login domain, strict IdP config) and the fail-closed `/metrics` rule on any host, as `FLY_APP_NAME` already does on Fly. `FLY_APP_NAME` alone keeps its behavior; any `MEMBA_ENV` value other than `production` or `development` stops startup.

@@ -106,3 +106,31 @@ describe("feed-og handler routing", () => {
         expect(c.next).toHaveBeenCalledOnce()
     })
 })
+
+describe("feed-og handler backend", () => {
+    afterEach(() => {
+        delete (globalThis as { Netlify?: unknown }).Netlify
+    })
+
+    it("calls the Fly host when the site sets no VITE_API_URL", async () => {
+        const f = stubFetch({})
+        await handler(req("/feed/post/7", BOT), ctx())
+        expect(String(f.mock.calls[0][0])).toBe("https://memba-backend.fly.dev/memba.v1.MultisigService/GetFeedThread")
+    })
+
+    it("calls the host named by the site's VITE_API_URL", async () => {
+        ;(globalThis as { Netlify?: unknown }).Netlify = {
+            env: { get: (name: string) => (name === "VITE_API_URL" ? "https://api.memba.club/" : undefined) },
+        }
+        const f = stubFetch({})
+        await handler(req("/feed/post/7", BOT), ctx())
+        expect(String(f.mock.calls[0][0])).toBe("https://api.memba.club/memba.v1.MultisigService/GetFeedThread")
+    })
+
+    it("ignores an insecure VITE_API_URL and keeps the Fly host", async () => {
+        ;(globalThis as { Netlify?: unknown }).Netlify = { env: { get: () => "http://api.memba.club" } }
+        const f = stubFetch({})
+        await handler(req("/feed/post/7", BOT), ctx())
+        expect(String(f.mock.calls[0][0])).toBe("https://memba-backend.fly.dev/memba.v1.MultisigService/GetFeedThread")
+    })
+})
