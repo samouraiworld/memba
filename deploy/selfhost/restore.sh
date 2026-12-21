@@ -13,7 +13,8 @@
 #       smoke-test/<id>, list its generations, restore it and check it.
 #
 # Options: --image <repo>@sha256:<hex> (default: MEMBA_IMAGE_REPO and
-# MEMBA_DIGEST read from the .env next to this script).
+# MEMBA_DIGEST read from the .env next to this script, plain NAME=value lines
+# without quotes, as in .env.example).
 #
 # The bucket env file may hold other names: only BUCKET_NAME,
 # AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and AWS_REGION
@@ -175,6 +176,7 @@ case $mode in
 
   smoke)
     command -v sqlite3 >/dev/null || die "--smoke needs sqlite3 on the host"
+    command -v setpriv >/dev/null || die "--smoke needs setpriv (util-linux) on the host"
     [[ $smoke_dir == /* ]] || die "--smoke needs an absolute path"
     [ ! -e "$smoke_dir" ] || die "$smoke_dir already exists; give a new scratch directory"
     prepare_dir "$smoke_dir"
@@ -194,9 +196,11 @@ case $mode in
       "$work/image-litestream.yml" >"$smoke_config"
     chmod 0644 "$smoke_config"
 
+    # The host sqlite3 runs as the memba uid, never as root, inside a
+    # directory that uid owns: root never opens or chowns a path there.
+    as_memba() { setpriv --reuid "$uid" --regid "$gid" --clear-groups "$@"; }
     db="$smoke_dir/smoke.db"
-    sqlite3 "$db" "PRAGMA journal_mode=WAL; CREATE TABLE smoke (id INTEGER PRIMARY KEY, at TEXT NOT NULL); INSERT INTO smoke (at) VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'));" >/dev/null
-    chown "$uid:$gid" "$db"*
+    as_memba sqlite3 "$db" "PRAGMA journal_mode=WAL; CREATE TABLE smoke (id INTEGER PRIMARY KEY, at TEXT NOT NULL); INSERT INTO smoke (at) VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'));" >/dev/null
 
     name="memba-smoke-$$"
     echo "== replicate to smoke-test/$id for $seconds s"
@@ -211,13 +215,13 @@ case $mode in
         docker logs "$name" >&2 || true
         die "litestream replicate stopped early"
       }
-      sqlite3 "$db" "INSERT INTO smoke (at) VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'));"
+      as_memba sqlite3 "$db" "INSERT INTO smoke (at) VALUES (strftime('%Y-%m-%dT%H:%M:%fZ','now'));"
     done
     sleep 5
     docker stop -t 60 "$name" >/dev/null
     docker logs "$name" 2>&1 | tail -n 5
     docker rm "$name" >/dev/null
-    want=$(sqlite3 "$db" 'SELECT count(*) FROM smoke;')
+    want=$(as_memba sqlite3 "$db" 'SELECT count(*) FROM smoke;')
 
     echo "== generations"
     generations "$smoke_dir" /etc/litestream-smoke.yml /restore/smoke.db
@@ -226,7 +230,7 @@ case $mode in
     sidecars_empty "$smoke_dir/restored.db" || die "restore left unmerged SQLite sidecars"
     echo "== integrity-check"
     memba "$smoke_dir" restored.db integrity-check
-    got=$(sqlite3 "$smoke_dir/restored.db" 'SELECT count(*) FROM smoke;')
+    got=$(as_memba sqlite3 "$smoke_dir/restored.db" 'SELECT count(*) FROM smoke;')
     [ "$got" = "$want" ] || die "restored $got rows, wrote $want"
     echo "smoke test passed: $got rows restored"
     echo "left in the bucket: smoke-test/$id (delete it; nothing else was written)"

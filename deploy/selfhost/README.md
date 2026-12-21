@@ -23,12 +23,29 @@ in files that stay on the host (`.env`, `secrets/*.env`).
 Each service runs as the image's non-root `memba` user, with a read-only root
 filesystem, `cap_drop: ALL`, `no-new-privileges`, CPU, memory and PID limits,
 its own bridge network and a port on 127.0.0.1 only. `/tmp` and `/home/memba`
-are size-capped tmpfs mounts. The data directory is a bind mount with
-`create_host_path: false`: if the loop volume is not mounted, the start fails
-instead of writing to the host's root disk.
+are size-capped tmpfs mounts.
 
-Limit: root on the host can read every secret value (for example with
-`docker inspect`). A dedicated machine removes that exposure.
+The data directory is the mount point of a loop volume (`setup-volume.sh`).
+When the volume is not mounted, the bare directory underneath is root-owned
+0700, so `start.sh` cannot read it and the container stops instead of writing
+to the host's root disk. Never `chown` the mount point while it is unmounted.
+`create_host_path: false` adds one more stop: a missing directory is an error.
+
+**Image requirement.** Production mode off Fly (`MEMBA_ENV=production`,
+`MEMBA_API_HOSTS`) and `memba db-stats` exist only in images built after
+memba#1721. An older image ignores `MEMBA_ENV`: it would run without the
+production checks (`ED25519_SEED` required, unsigned login refused, `/metrics`
+closed without `METRICS_BEARER`). Never deploy or roll back to such a digest.
+`restore.sh` refuses it; Compose cannot check it.
+
+Limits on a shared host:
+- Root on the host can read every secret value (for example with
+  `docker inspect`).
+- Any local process can reach the 127.0.0.1 ports without nginx, and so can
+  send its own `Fly-Client-IP` (rate limits only) or `Host`. Always set
+  `METRICS_BEARER`. A firewall rule that lets only the nginx user connect to
+  ports 8090-8092 would close this.
+A dedicated machine removes both.
 
 ## Host layout
 
@@ -59,8 +76,14 @@ Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
    drop-in applies at the next Docker start; the script never restarts Docker.
 5. Write `/srv/memba/secrets/prod.env` with `umask 077`, from
    `secrets/prod.env.example`. Raw format: `NAME=value`, no quotes. A name set
-   there wins over `env/prod.env`. Never put a `FLY_*` name in it.
-6. nginx, for each host name:
+   there wins over `env/prod.env`. Never put a `FLY_*` name in it. Each bucket
+   key must be scoped to its own bucket: check that the staging key gets
+   `AccessDenied` on the prod bucket before the first staging start.
+6. nginx. First check that the host already has an explicit `default_server`
+   for ports 80 and 443 (`nginx -T | grep default_server`). Without one, the
+   first vhost loaded becomes the catch-all, and `api.memba.club.conf` sorts
+   before most names. The vhosts listen on IPv4 only; add `listen [::]:...`
+   lines only if the names get AAAA records. Then, for each host name:
    ```sh
    install -d /var/www/certbot
    cp nginx/acme-http.conf /etc/nginx/sites-available/memba-acme.conf   # once
@@ -143,9 +166,11 @@ rm -rf /srv/memba/rehearsal
 
 - Image: set `MEMBA_DIGEST` back to the previous digest, then `docker compose
   up -d memba`. Releases that add a DB migration cannot be rolled back this way.
-- Data: `docker compose down memba`, move `data/prod/memba.db*` aside (keep it),
-  then `restore.sh --out /srv/memba/data/prod/memba.db` (with `--timestamp` if
-  needed), then `docker compose up -d memba`. Litestream starts a new generation.
+- Data: `docker compose down memba`, move `data/prod/memba.db*` and
+  `data/prod/.memba.db-litestream` aside (keep them), then
+  `restore.sh --env /srv/memba/secrets/prod.env --out /srv/memba/data/prod/memba.db`
+  (with `--timestamp` if needed), then `docker compose up -d memba`. Litestream
+  starts a new generation.
 
 ## Staging
 

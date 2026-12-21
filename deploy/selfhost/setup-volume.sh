@@ -6,9 +6,12 @@
 #
 # Steps, each skipped when already done (safe to run again):
 #   1. an ext4 filesystem in a loop file ${MEMBA_ROOT}/volumes/<env>.img;
-#   2. an /etc/fstab line that mounts it on ${MEMBA_ROOT}/data/<env>;
-#   3. a docker.service drop-in with RequiresMountsFor=<that mount point>,
-#      so Docker never starts the container on an unmounted directory;
+#   2. an /etc/fstab line (with nofail) that mounts it on ${MEMBA_ROOT}/data/<env>;
+#   3. a docker.service drop-in (Wants= and After= the mount unit), so Docker
+#      starts after the mount at boot. A failed mount never blocks Docker or
+#      the boot (fstab `nofail`): the other projects on the host keep running,
+#      and memba alone refuses to start, because the bare mount-point
+#      directory stays root-owned 0700 and the `memba` user cannot read it;
 #   4. the mount point owned by the image's `memba` user, mode 0700.
 # It never formats a file that already exists: an existing image file must
 # already hold ext4, else the script stops. It never restarts Docker.
@@ -35,12 +38,12 @@ image=$3
 [[ $image =~ @sha256:[0-9a-f]{64}$ ]] || die "image must be pinned by digest (<repo>@sha256:<hex>)"
 [ "$(id -u)" -eq 0 ] || die "must run as root"
 
-for cmd in docker fallocate mkfs.ext4 blkid findmnt losetup mount systemctl; do
+for cmd in docker fallocate mkfs.ext4 blkid findmnt losetup mount systemctl systemd-escape; do
   command -v "$cmd" >/dev/null || die "missing command: $cmd"
 done
 
 root=${MEMBA_ROOT:-/srv/memba}
-[[ $root == /* ]] || die "MEMBA_ROOT must be an absolute path"
+[[ $root =~ ^/[A-Za-z0-9/._-]+$ ]] || die "MEMBA_ROOT must be an absolute path of [A-Za-z0-9/._-]"
 img="$root/volumes/$env_name.img"
 mnt="$root/data/$env_name"
 fstab=/etc/fstab
@@ -62,15 +65,19 @@ if [ -e "$img" ]; then
   [ "$fstype" = ext4 ] || die "$img exists but holds no ext4 filesystem; inspect it by hand"
   echo "keep: $img already holds ext4 ($(du -h --apparent-size "$img" | cut -f1)); size $size not applied"
 else
-  fallocate -l "$size" "$img"
-  chmod 0600 "$img"
-  mkfs.ext4 -q -m 0 -L "memba-$env_name" "$img"
+  # Built under a temporary name, so an interrupted run leaves no half-made image.
+  rm -f "$img.tmp"
+  fallocate -l "$size" "$img.tmp"
+  chmod 0600 "$img.tmp"
+  mkfs.ext4 -q -m 0 -L "memba-$env_name" "$img.tmp"
+  mv "$img.tmp" "$img"
   echo "made: ext4 in $img ($size)"
 fi
 
 # 2. fstab line, added once.
-line="$img $mnt ext4 loop,nodev,nosuid,noexec,noatime 0 0"
-if grep -qF -- "$line" "$fstab"; then
+# nofail: a broken volume must never send the host to emergency mode.
+line="$img $mnt ext4 loop,nofail,nodev,nosuid,noexec,noatime 0 0"
+if grep -qxF -- "$line" "$fstab"; then
   echo "keep: fstab line"
 else
   if awk -v m="$mnt" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' "$fstab"; then
@@ -97,9 +104,12 @@ else
   echo "made: mounted $mnt"
 fi
 
-# 3. Docker waits for the mount, at the next Docker start or boot.
+# 3. Docker starts after the mount, at the next Docker start or boot. Wants=,
+# not Requires=: a failed memba mount must not stop Docker for every project.
+unit=$(systemd-escape --path --suffix=mount "$mnt")
 dropin_body="[Unit]
-RequiresMountsFor=$mnt"
+Wants=$unit
+After=$unit"
 if [ -f "$dropin" ] && [ "$(cat "$dropin")" = "$dropin_body" ]; then
   echo "keep: $dropin"
 else
@@ -117,4 +127,4 @@ chmod 0700 "$mnt"
 
 df -h "$mnt"
 stat -c 'owner %u:%g mode %a %n' "$mnt"
-systemctl cat docker.service | grep -F "RequiresMountsFor=$mnt"
+systemctl cat docker.service | grep -F "$unit"
