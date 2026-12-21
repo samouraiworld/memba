@@ -25,8 +25,10 @@ export const DEFAULT_FEED_OG_BACKEND = "https://memba-backend.fly.dev"
 /** Backend base URL for the edge function, from the site's `VITE_API_URL` (the
  *  same variable the app is built with, so one switch moves both). Anything but
  *  a plain https URL (no credentials, query or fragment) falls back to
- *  `DEFAULT_FEED_OG_BACKEND`: a crawler card is not worth a request to an
- *  unexpected host. The trailing slash is dropped so RPC paths join cleanly. */
+ *  `DEFAULT_FEED_OG_BACKEND`: a crawler card is not worth a request built from a
+ *  malformed or insecure value. The host is not allowlisted: the variable is
+ *  set by the site owner, like the app's own build value. The trailing slash
+ *  is dropped so RPC paths join cleanly. */
 export function resolveFeedOgBackend(value: string | null | undefined): string {
     const raw = value?.trim()
     if (!raw) return DEFAULT_FEED_OG_BACKEND
