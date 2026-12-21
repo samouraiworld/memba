@@ -273,6 +273,8 @@ flyctl releases rollback <id> -a memba-backend # instant; redeploys that release
 docker buildx imagetools inspect ghcr.io/samouraiworld/memba-backend:<short-sha> | grep '^Digest:'
 ```
 
+The dispatch always deploys `backend/fly.toml` from main HEAD, not the `fly.toml` of the image's commit. Before redeploying an older digest, check `git diff <short-sha> origin/main -- backend/fly.toml`; if `[env]` or mounts changed in a way the old binary cannot handle, use the canonical `flyctl releases rollback` path above instead, or check with whoever owns the Fly app.
+
 **MTTR target**: < 5 min from incident detection to traffic restoration.
 
 ### 4.2 Frontend rollback
