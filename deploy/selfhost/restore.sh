@@ -56,10 +56,14 @@ command -v docker >/dev/null || die "missing command: docker"
 [ "$mode" = list ] || [ "$(id -u)" -eq 0 ] || die "--out and --smoke must run as root (they set file owners)"
 
 # Image: pinned by digest, never a tag.
+# Same precedence as Compose: an exported variable beats the .env file.
 if [ -z "$image" ]; then
-  [ -f "$here/.env" ] || die "no --image and no $here/.env"
-  digest=$(sed -n 's/^MEMBA_DIGEST=//p' "$here/.env" | tail -n 1)
-  repo=$(sed -n 's/^MEMBA_IMAGE_REPO=//p' "$here/.env" | tail -n 1)
+  digest=${MEMBA_DIGEST:-} repo=${MEMBA_IMAGE_REPO:-}
+  if [ -f "$here/.env" ]; then
+    [ -n "$digest" ] || digest=$(sed -n 's/^MEMBA_DIGEST=//p' "$here/.env" | tail -n 1)
+    [ -n "$repo" ] || repo=$(sed -n 's/^MEMBA_IMAGE_REPO=//p' "$here/.env" | tail -n 1)
+  fi
+  [ -n "$digest" ] || die "no --image, and no MEMBA_DIGEST exported or in $here/.env"
   image="${repo:-ghcr.io/samouraiworld/memba-backend}@$digest"
 fi
 [[ $image =~ @sha256:[0-9a-f]{64}$ ]] || die "image must be pinned by digest: $image"

@@ -152,6 +152,10 @@ running container mounts, an image without `db-stats` (before memba#1721) and
 an image given by tag. Add `--timestamp <RFC3339>` for a point-in-time
 restore. Restore only reads the bucket.
 
+`rehearsal/` sits on the host's root disk, not on a capped volume: check with
+`df -h /srv` that it has room for the DB (under 1 GB on Fly in 2026-12) plus
+its WAL, and delete it right after the rehearsal.
+
 Rehearsal boot on the restored file (binary only, no Litestream, no bucket key,
 every side effect off, port 127.0.0.1:8092):
 
@@ -182,8 +186,21 @@ chain or posts to a webhook, and the attester mnemonic is empty.
 
 ## Move to another host
 
-These files hold no host value. On the new host, repeat the install, restore
-from the bucket into `data/prod`, then switch DNS for `api.memba.club` and the
-IdP hosts together. Move the secret files with `age`, never in clear: the IdP
-`iss`, `sub` and JWKS stay the same only if `MEMBA_IDP_*` values move unchanged.
-Never run two production containers on one bucket at the same time.
+These files hold no host value. The bucket path `memba` takes one writer only:
+two running production containers, on one host or two, can make the replica
+unrestorable. On the new host:
+
+1. Install as above, without starting `memba`. Move the secret files with
+   `age`, never in clear: the IdP `iss`, `sub` and JWKS stay the same only if
+   the `MEMBA_IDP_*` values move unchanged.
+2. Rehearse: restore into `rehearsal/` and boot `memba-rehearsal`.
+3. Switch window: on the old host, `docker compose down memba`, check that
+   `docker ps -a | grep memba` shows nothing, and keep it down (no restart
+   policy can bring back a removed container). Before the stop, record
+   `docker compose exec memba /app/memba db-stats`; after it, `restore.sh
+   --list` shows the newest generation's `end` at the time of the stop.
+4. On the new host, restore into `data/prod` (its `db-stats` must equal the
+   record of step 3), `docker compose up -d memba`,
+   check `/health`, then switch DNS for `api.memba.club` and the IdP hosts
+   together. Writes sent to the old host during DNS propagation fail; that is
+   the price of a single writer.
