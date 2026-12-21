@@ -31,6 +31,7 @@ import (
 	"github.com/samouraiworld/memba/backend/internal/attestation"
 	"github.com/samouraiworld/memba/backend/internal/auth"
 	"github.com/samouraiworld/memba/backend/internal/db"
+	"github.com/samouraiworld/memba/backend/internal/deployenv"
 	"github.com/samouraiworld/memba/backend/internal/idp"
 	"github.com/samouraiworld/memba/backend/internal/indexer"
 	"github.com/samouraiworld/memba/backend/internal/launchpadwatch"
@@ -50,11 +51,12 @@ var startTime = time.Now()
 // startup: a missing ED25519_SEED (every restart would end every session, and an
 // ephemeral key is not what the operator meant to run), unsigned logins allowed
 // (AllowUnsignedAuthEnv: anyone could obtain a session for any address) and a
-// local login domain in LoginDomainsEnv. No-op off Fly (FLY_APP_NAME unset, the
-// production signal) so local dev may still use all three.
+// local login domain in LoginDomainsEnv. No-op outside production (neither
+// FLY_APP_NAME set nor MEMBA_ENV=production, see deployenv.Production) so local
+// dev may still use all three.
 // getenv is injected for testability.
 func productionConfigErrors(getenv func(string) string) []string {
-	if getenv("FLY_APP_NAME") == "" {
+	if !deployenv.Production(getenv) {
 		return nil
 	}
 	var errs []string
@@ -83,13 +85,19 @@ func productionConfigErrors(getenv func(string) string) []string {
 
 // productionConfigWarnings returns non-fatal production hygiene warnings, logged loudly
 // at startup but never boot-blocking: bricking prod over these values would be worse
-// than the values themselves. No-op off Fly (FLY_APP_NAME unset) so local dev keeps
-// permissive defaults. getenv is injected for testability.
+// than the values themselves. No-op outside production (deployenv.Production) so
+// local dev keeps permissive defaults, except for an unknown MEMBA_ENV value,
+// which is warned about anywhere. getenv is injected for testability.
 func productionConfigWarnings(getenv func(string) string) []string {
-	if getenv("FLY_APP_NAME") == "" {
-		return nil
-	}
 	var warns []string
+	// A typo such as MEMBA_ENV=prod leaves every production check off: warned
+	// about in any mode.
+	if deployenv.UnknownEnv(getenv) {
+		warns = append(warns, deployenv.EnvVar+" is set to an unknown value (known: production, development) — the server runs in dev mode unless FLY_APP_NAME is set.")
+	}
+	if !deployenv.Production(getenv) {
+		return warns
+	}
 	// Same emptiness rule as service.questAdminAddresses: blanks and stray commas
 	// resolve to no admins.
 	if strings.Trim(getenv("QUEST_ADMIN_ADDRESSES"), ", \t\r\n") == "" {
@@ -234,6 +242,30 @@ func main() {
 		return
 	}
 
+	// `memba db-stats` — read-only data fingerprint: the row count of every
+	// table and the feed cursor, as one JSON line on stdout. Compared before and
+	// after a restore or a host move to prove the data came across (the runtime
+	// image has no sqlite3 CLI). Opens the file read-only, prints no row content
+	// and no secret, and is safe while the serving process is up.
+	if len(os.Args) > 1 && os.Args[1] == "db-stats" {
+		flags := flag.NewFlagSet("db-stats", flag.ExitOnError)
+		_ = flags.Parse(os.Args[2:]) // ExitOnError handles invalid flags.
+		if flags.NArg() != 0 {
+			slog.Error("db-stats takes no positional arguments")
+			os.Exit(2)
+		}
+		stats, err := db.Stats(dbPath)
+		if err != nil {
+			slog.Error("db stats failed", "path", dbPath, "error", err)
+			os.Exit(1)
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(stats); err != nil {
+			slog.Error("db stats output failed", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	// `memba feed-reset` — the MANDATORY chain-cutover step (see
 	// docs/OPS_RUNBOOK.md): wipes the five feed tables in one transaction so
 	// the tailer starts from FEED_START_BLOCK on the new chain instead of a
@@ -309,7 +341,7 @@ func main() {
 	slog.Info("database initialized", "path", dbPath)
 
 	// Production refuses to start with an unsafe login configuration (a
-	// missing ED25519_SEED, unsigned logins allowed). No-op off Fly.
+	// missing ED25519_SEED, unsigned logins allowed). No-op outside production.
 	if errs := productionConfigErrors(os.Getenv); len(errs) > 0 {
 		for _, e := range errs {
 			slog.Error("production config error", "detail", e)
@@ -318,7 +350,8 @@ func main() {
 	}
 
 	// W0.6: surface production hygiene config (quest claim review disabled,
-	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op off Fly.
+	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op
+	// outside production, except an unknown MEMBA_ENV value.
 	for _, w := range productionConfigWarnings(os.Getenv) {
 		slog.Warn("production config warning", "detail", w)
 	}
@@ -1202,19 +1235,20 @@ func requireAuthUploadMiddleware(svc *service.MultisigService, next http.Handler
 // The token comparison is constant-time.
 func metricsAuthMiddleware(next http.Handler) http.Handler {
 	token := strings.TrimSpace(os.Getenv("METRICS_BEARER"))
-	// Fail-closed in prod: on Fly (FLY_APP_NAME set — the same signal the ED25519
-	// seed check and productionConfigWarnings use), an unset bearer must NOT serve
-	// metrics unauthenticated. The "open when unset" behavior is a local/dev
-	// convenience only; in prod a missing bearer disables the endpoint rather than
-	// silently exposing per-method latency + DB-contention internals publicly.
-	onFly := os.Getenv("FLY_APP_NAME") != ""
+	// Fail-closed in prod: in production (deployenv.Production — the same signal
+	// the ED25519 seed check and productionConfigWarnings use), an unset bearer
+	// must NOT serve metrics unauthenticated. The "open when unset" behavior is a
+	// local/dev convenience only; in prod a missing bearer disables the endpoint
+	// rather than silently exposing per-method latency + DB-contention internals
+	// publicly.
+	production := deployenv.Production(os.Getenv)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if token == "" {
-			if onFly {
+			if production {
 				http.Error(w, `{"error":"metrics disabled: METRICS_BEARER unset"}`, http.StatusServiceUnavailable)
 				return
 			}
-			next.ServeHTTP(w, r) // off-Fly: open for local scrapes
+			next.ServeHTTP(w, r) // dev: open for local scrapes
 			return
 		}
 		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -1235,19 +1269,23 @@ var limiter *ratelimit.Limiter
 // (the Fly.io edge), and may therefore honor proxy-set client-IP headers
 // (Fly-Client-IP / X-Forwarded-For) for rate limiting. We trust an explicit
 // TRUSTED_PROXY opt-in, or the platform-injected FLY_APP_NAME which is only
-// present when running on Fly behind its edge (same signal used for the
-// ED25519_SEED prod check above). Off the edge (e.g. local/direct), these
-// headers are client-spoofable, so we fall back to RemoteAddr — see
-// ratelimit.ExtractIP (finding S-F2).
-var trustProxy = func() bool {
-	switch strings.ToLower(strings.TrimSpace(os.Getenv("TRUSTED_PROXY"))) {
+// present when running on Fly behind its edge (deployenv.OnFly). MEMBA_ENV
+// does NOT imply a proxy: a production host other than Fly must opt in with
+// TRUSTED_PROXY, after its proxy overwrites the client-IP headers. Off the
+// edge (e.g. local/direct), these headers are client-spoofable, so we fall
+// back to RemoteAddr — see ratelimit.ExtractIP (finding S-F2).
+var trustProxy = trustProxyFrom(os.Getenv)
+
+// trustProxyFrom is trustProxy for the environment getenv reads.
+func trustProxyFrom(getenv func(string) string) bool {
+	switch strings.ToLower(strings.TrimSpace(getenv("TRUSTED_PROXY"))) {
 	case "1", "true", "yes", "fly":
 		return true
 	case "0", "false", "no":
 		return false
 	}
-	return os.Getenv("FLY_APP_NAME") != ""
-}()
+	return deployenv.OnFly(getenv)
+}
 
 func rateLimitMiddleware(endpoint string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

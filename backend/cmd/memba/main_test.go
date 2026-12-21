@@ -522,3 +522,86 @@ func TestProductionConfigErrors(t *testing.T) {
 		t.Fatalf("off Fly (dev): unsigned auth and no seed stay allowed, got %v", errs)
 	}
 }
+
+// MEMBA_ENV=production turns on every production gate FLY_APP_NAME turns on,
+// so a host other than Fly never boots fail-open. FLY_APP_NAME alone and a dev
+// environment (neither set) keep their behavior (TestProductionConfigErrors,
+// TestValidateProductionConfig).
+func TestProductionConfigErrors_MembaEnv(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	has := func(errs []string, sub string) bool {
+		return slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, sub) })
+	}
+	seed := strings.Repeat("ab", 32)
+
+	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ENV": "production", "ED25519_SEED": seed})); len(errs) != 0 {
+		t.Fatalf("safe MEMBA_ENV=production config: want no error, got %v", errs)
+	}
+	if errs := productionConfigErrors(env(map[string]string{
+		"MEMBA_ENV": "production", "ED25519_SEED": seed, "MEMBA_ALLOW_UNSIGNED_AUTH": "1",
+	})); !has(errs, "MEMBA_ALLOW_UNSIGNED_AUTH") {
+		t.Fatalf("MEMBA_ENV=production with unsigned auth must fail startup, got %v", errs)
+	}
+	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ENV": "production"})); !has(errs, "ED25519_SEED") {
+		t.Fatalf("MEMBA_ENV=production without ED25519_SEED must fail startup, got %v", errs)
+	}
+	if errs := productionConfigErrors(env(map[string]string{
+		"MEMBA_ENV": "production", "ED25519_SEED": seed, "MEMBA_LOGIN_DOMAINS": "memba.club,localhost:5173",
+	})); !has(errs, "localhost:5173") {
+		t.Fatalf("MEMBA_ENV=production with a local login domain must fail startup, got %v", errs)
+	}
+	if errs := productionConfigErrors(env(map[string]string{
+		"MEMBA_ENV": "production", "ED25519_SEED": seed, "MEMBA_IDP_ISSUER": "http://wallet-idp.example",
+	})); !has(errs, "IdP: ") {
+		t.Fatalf("MEMBA_ENV=production with an incomplete IdP must fail startup, got %v", errs)
+	}
+	// Any other MEMBA_ENV value is dev, as with MEMBA_ENV unset.
+	if errs := productionConfigErrors(env(map[string]string{"MEMBA_ENV": "development", "MEMBA_ALLOW_UNSIGNED_AUTH": "1"})); len(errs) != 0 {
+		t.Fatalf("MEMBA_ENV=development: want dev behavior, got %v", errs)
+	}
+
+	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production"})); !has(warns, "METRICS_BEARER") || !has(warns, "QUEST_ADMIN_ADDRESSES") {
+		t.Fatalf("MEMBA_ENV=production: want the production warnings, got %v", warns)
+	}
+	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "prod"})); !has(warns, "MEMBA_ENV") {
+		t.Fatalf("an unknown MEMBA_ENV value must be warned about, got %v", warns)
+	}
+	if warns := productionConfigWarnings(env(nil)); len(warns) != 0 {
+		t.Fatalf("dev: want no warnings, got %v", warns)
+	}
+}
+
+// /metrics fails closed under MEMBA_ENV=production as it does on Fly.
+func TestMetricsAuthMiddleware_MembaEnv(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	t.Setenv("METRICS_BEARER", "")
+	t.Setenv("FLY_APP_NAME", "")
+	t.Setenv("MEMBA_ENV", "production")
+	rr := httptest.NewRecorder()
+	metricsAuthMiddleware(ok).ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	if rr.Code != http.StatusServiceUnavailable {
+		t.Fatalf("MEMBA_ENV=production, no bearer: want 503, got %d", rr.Code)
+	}
+}
+
+// Proxy headers are trusted on Fly or with TRUSTED_PROXY, never because of
+// MEMBA_ENV: off Fly a proxy is trusted only when the operator says so.
+func TestTrustProxyFrom(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	cases := []struct {
+		name string
+		env  map[string]string
+		want bool
+	}{
+		{"dev", nil, false},
+		{"Fly", map[string]string{"FLY_APP_NAME": "memba-backend"}, true},
+		{"MEMBA_ENV alone", map[string]string{"MEMBA_ENV": "production"}, false},
+		{"MEMBA_ENV and TRUSTED_PROXY", map[string]string{"MEMBA_ENV": "production", "TRUSTED_PROXY": "1"}, true},
+		{"Fly with TRUSTED_PROXY=0", map[string]string{"FLY_APP_NAME": "memba-backend", "TRUSTED_PROXY": "0"}, false},
+	}
+	for _, c := range cases {
+		if got := trustProxyFrom(env(c.env)); got != c.want {
+			t.Fatalf("%s: trustProxyFrom = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
