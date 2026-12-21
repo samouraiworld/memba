@@ -263,7 +263,7 @@ Memba runs **rolling** deploys (`fly.toml` `[deploy] strategy = "rolling"`) beca
 
 ```bash
 flyctl releases list -a memba-backend          # find the last-good release ID
-flyctl releases rollback <id> -a memba-backend # instant; pulls the prior image from Fly registry
+flyctl releases rollback <id> -a memba-backend # instant; redeploys that release's image (GHCR digest for releases deployed by dispatch)
 ```
 
 **Fallback** — when Fly garbage-collects an old image (retention is undocumented and assumed shallow), redeploy an older GHCR image: Actions > Deploy Backend > Run workflow with that image's digest (from its build run summary, or from its tag):
