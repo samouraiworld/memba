@@ -16,7 +16,7 @@ Update it in the same PR as any change to what runs in production, a feature fla
 | gno SDK & `gnokey` | gnolang/gno `v1.9.0` (`fc88fda087`), resumed on `onyx-1` (halt `1861500`, verified block `1861503`) and `gnoland-1` (halt `2300800`, verified block `2300803`) | `backend/go.mod`, `backend/Dockerfile`, `.github/workflows/gno-test.yml` |
 | Latest release tag | `v7.8.0` (2026-10-08; next tag pending founder sign-off) | `git tag --sort=-creatordate` |
 
-Frontend merges deploy through Netlify; backend merges deploy automatically through `.github/workflows/deploy-backend.yml`.
+Frontend merges deploy through Netlify; backend merges build the image (GHCR) through `.github/workflows/deploy-backend.yml`, and Fly deploys only when that workflow is run by hand with the image digest.
 
 ## Networks
 
