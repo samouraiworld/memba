@@ -248,11 +248,13 @@ func main() {
 		return
 	}
 
-	// `memba db-stats` — read-only data fingerprint: the row count of every
-	// table and the feed cursor, as one JSON line on stdout. Compared before and
-	// after a restore or a host move to prove the data came across (the runtime
-	// image has no sqlite3 CLI). Opens the file read-only, prints no row content
-	// and no secret, and is safe while the serving process is up.
+	// `memba db-stats` — read-only coarse data fingerprint: the row count of
+	// every table and the feed cursor, as one JSON line on stdout. Compared
+	// before and after a restore or a host move to catch a lost or truncated
+	// table or a stale feed (the runtime image has no sqlite3 CLI); equal
+	// output does not prove every row is identical. Opens the file read-only,
+	// prints no row content and no secret, and ends within 60 s so it never
+	// holds back the checkpoints of a live database for long.
 	if len(os.Args) > 1 && os.Args[1] == "db-stats" {
 		flags := flag.NewFlagSet("db-stats", flag.ExitOnError)
 		_ = flags.Parse(os.Args[2:]) // ExitOnError handles invalid flags.

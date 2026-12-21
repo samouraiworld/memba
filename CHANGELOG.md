@@ -28,7 +28,7 @@ Full changelogs are split by version range for easier navigation:
 - `MEMBA_ENV=production` turns on the production startup checks (ED25519_SEED required, unsigned logins refused, no local login domain, strict IdP config) and the fail-closed `/metrics` rule on any host, as `FLY_APP_NAME` already does on Fly. `FLY_APP_NAME` alone keeps its behavior; any `MEMBA_ENV` value other than `production` or `development` stops startup.
 - The `.fly.dev` API host and the implicit proxy-header trust stay tied to `FLY_APP_NAME`: off Fly, proxy trust needs `TRUSTED_PROXY` (warned about when unset).
 - `MEMBA_API_HOSTS` (comma list) names the API hosts the IdP issuer must not share, next to the Fly host, CORS origins and login domains. Required in production off Fly once the IdP is on.
-- New read-only `memba db-stats` subcommand: row count per table and the feed cursor as one JSON line, a data fingerprint for restores and host moves.
+- New read-only `memba db-stats` subcommand: row count per table and the feed cursor as one JSON line, a coarse data fingerprint for restores and host moves (bounded to 60 s).
 
 ### Usage page: chain and realm activity (2026-12-14)
 

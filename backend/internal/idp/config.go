@@ -219,7 +219,7 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 			// On Fly the API host comes from FLY_APP_NAME. Elsewhere only the
 			// operator knows it: without it the check below would compare the
 			// issuer with the app's own hosts only.
-			if deployenv.Production(getenv) && !deployenv.OnFly(getenv) && strings.Trim(getenv(APIHostsEnv), ", \t") == "" {
+			if deployenv.Production(getenv) && !deployenv.OnFly(getenv) && len(apiHostEntries(getenv)) == 0 {
 				bad("%s is required in production off Fly when %s is set: list the hosts the API is served on", APIHostsEnv, IssuerEnv)
 			}
 			for _, host := range hosts {
@@ -253,11 +253,7 @@ func apiHosts(getenv func(string) string) (hosts, bad []string) {
 	if app := strings.TrimSpace(getenv(deployenv.FlyAppEnv)); app != "" {
 		hosts = append(hosts, normalizeHost(app+".fly.dev", "https://"))
 	}
-	for _, entry := range strings.Split(getenv(APIHostsEnv), ",") {
-		entry = strings.TrimSpace(entry)
-		if entry == "" {
-			continue
-		}
+	for _, entry := range apiHostEntries(getenv) {
 		if host, ok := parseAPIHost(entry); ok {
 			hosts = append(hosts, host)
 		} else {
@@ -281,6 +277,17 @@ func apiHosts(getenv func(string) string) (hosts, bad []string) {
 		}
 	}
 	return hosts, bad
+}
+
+// apiHostEntries are the non-blank MEMBA_API_HOSTS entries, trimmed.
+func apiHostEntries(getenv func(string) string) []string {
+	var entries []string
+	for _, entry := range strings.Split(getenv(APIHostsEnv), ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
 }
 
 // parseAPIHost reads one MEMBA_API_HOSTS entry: a host or host:port

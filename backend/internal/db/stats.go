@@ -1,18 +1,26 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
-// StatsReport is a data fingerprint of a database: the row count of every
-// table and the feed tailer's cursor. It holds no row content, so it can be
-// printed and compared across hosts (for example before and after a restore or
-// a move).
+// statsTimeout bounds the read transaction: on a live WAL database an open
+// reader holds back checkpoints, so a slow run must end instead of stalling
+// Litestream's checkpoints.
+const statsTimeout = 60 * time.Second
+
+// StatsReport is a coarse data fingerprint of a database: the row count of
+// every table and the feed tailer's cursor. It holds no row content, so it can
+// be printed and compared across hosts (for example before and after a restore
+// or a move). Equal reports show no table lost or truncated and the feed at the
+// same block; they do not prove every row is identical.
 type StatsReport struct {
 	Tables     map[string]int64 `json:"tables"`
 	FeedCursor []FeedCursor     `json:"feed_cursor"`
@@ -49,13 +57,15 @@ func Stats(path string) (StatsReport, error) {
 	defer func() { _ = database.Close() }()
 	database.SetMaxOpenConns(1)
 
-	tx, err := database.Begin()
+	ctx, cancel := context.WithTimeout(context.Background(), statsTimeout)
+	defer cancel()
+	tx, err := database.BeginTx(ctx, nil)
 	if err != nil {
 		return StatsReport{}, fmt.Errorf("db stats begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	rows, err := tx.Query(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
+	rows, err := tx.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
 	if err != nil {
 		return StatsReport{}, fmt.Errorf("db stats list tables: %w", err)
 	}
@@ -80,7 +90,7 @@ func Stats(path string) (StatsReport, error) {
 	for _, table := range tables {
 		// Table names come from sqlite_master; quoted as identifiers.
 		var n int64
-		if err := tx.QueryRow(`SELECT count(*) FROM "` + strings.ReplaceAll(table, `"`, `""`) + `"`).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM "`+strings.ReplaceAll(table, `"`, `""`)+`"`).Scan(&n); err != nil {
 			return StatsReport{}, fmt.Errorf("db stats count %s: %w", table, err)
 		}
 		stats.Tables[table] = n
@@ -92,7 +102,7 @@ func Stats(path string) (StatsReport, error) {
 		return stats, nil
 	}
 
-	cursor, err := tx.Query(`SELECT realm_path, last_processed_block, COALESCE(block_hash, '') FROM feed_indexer_state ORDER BY realm_path`)
+	cursor, err := tx.QueryContext(ctx, `SELECT realm_path, last_processed_block, COALESCE(block_hash, '') FROM feed_indexer_state ORDER BY realm_path`)
 	if err != nil {
 		return StatsReport{}, fmt.Errorf("db stats feed cursor: %w", err)
 	}

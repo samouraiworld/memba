@@ -392,6 +392,11 @@ func TestAPIHostsEnv(t *testing.T) {
 	if errs := ProductionConfigErrors(envOf(prodEnv(t))); len(errs) != 0 {
 		t.Fatalf("on Fly without %s: %v", APIHostsEnv, errs)
 	}
+	for _, blank := range []string{" , ", "\r", "\n", ","} {
+		if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: blank})); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv+" is required") }) {
+			t.Fatalf("blank %s=%q off Fly: %v", APIHostsEnv, blank, errs)
+		}
+	}
 	base[APIHostsEnv] = "api.memba.club"
 	if errs := ProductionConfigErrors(envOf(base)); len(errs) != 0 {
 		t.Fatalf("complete config under MEMBA_ENV: %v", errs)
