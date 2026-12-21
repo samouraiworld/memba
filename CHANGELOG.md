@@ -20,6 +20,10 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Frontend bundle chunking for TanStack Query (2026-12-18)
+
+- Split `@tanstack/*` into a dedicated `vendor-query` Rollup chunk in `frontend/vite.config.ts` so TanStack Query caches independently from the main entry chunk and restores headroom below the 600 KB CI budget.
+
 ### Usage page: chain and realm activity (2026-12-14)
 
 - New page `/:network/usage`, in the sidebar under Explore (and under Network in the professional sidebar) and as its own Usage app in Memba OS (`/os/usage`), showing chain and realm activity counted by gnomonitoring: transactions, failure rate, gas, fees, storage growth and active realms over 24 hours, 7 days or 30 days.
