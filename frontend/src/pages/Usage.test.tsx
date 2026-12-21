@@ -8,8 +8,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { useEffect } from "react"
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { MemoryRouter, useLocation } from "react-router-dom"
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router-dom"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 
 vi.mock("../lib/config", () => ({
@@ -20,6 +20,7 @@ vi.mock("../lib/config", () => ({
 vi.mock("../hooks/useNetwork", () => ({ useNetwork: () => ({ networkKey: "mainnet", chainId: "gnoland-1", label: "Gno.land Mainnet" }) }))
 
 import { Usage } from "./Usage"
+import { WindowActivityContext } from "../os/page/WindowActivity"
 import { coverage, detail, FIRST_ENABLED, jsonResponse, packages, summary, textResponse, top, totals } from "../test/realmUsageFixtures"
 
 type Handler = (url: URL) => Response | Promise<Response>
@@ -48,17 +49,29 @@ function SearchProbe() {
     return null
 }
 
-function mount(path = "/usage") {
+let navigateTo: NavigateFunction = () => {}
+function NavigateProbe() {
+    const navigate = useNavigate()
+    useEffect(() => { navigateTo = navigate }, [navigate])
+    return null
+}
+
+function mount(path = "/usage", windowActive = true) {
     const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } })
     return render(
         <MemoryRouter initialEntries={[path]}>
             <QueryClientProvider client={client}>
-                <Usage />
+                <WindowActivityContext.Provider value={windowActive}>
+                    <Usage />
+                </WindowActivityContext.Provider>
                 <SearchProbe />
+                <NavigateProbe />
             </QueryClientProvider>
         </MemoryRouter>,
     )
 }
+
+const afterCloseAnimation = () => new Promise(resolve => setTimeout(resolve, 300))
 
 function requests(pathname: string): URL[] {
     return fetchMock.mock.calls.map(([u]) => new URL(u as string)).filter(u => u.pathname === pathname)
@@ -120,6 +133,8 @@ describe("Usage page: data", () => {
         serve({ ...OK, "/api/realms/realm": () => jsonResponse(detail({ top_error_kinds: { since: "2026-12-10T00:00:00Z", retention_limited: true, kinds: [] } })) })
         mount("/usage?realm=gno.land/r/demo/boards")
         expect(await screen.findByTestId("usage-errors-since")).toHaveTextContent("Dec 10, 2026")
+        expect(screen.getByTestId("usage-errors-empty")).toHaveTextContent("No failed calls since Dec 10, 2026")
+        expect(screen.queryByText("No failed calls in this period.")).not.toBeInTheDocument()
     })
 })
 
@@ -300,6 +315,51 @@ describe("Usage page: realm drawer", () => {
         expect(drawer.closest(".animate-fade-in")).toBeNull()
         cleanup()
         host.remove()
+    })
+
+    it("closes on Escape in an active window and blocks the page as a modal", async () => {
+        serve(OK)
+        mount("/usage?realm=gno.land/r/demo/boards")
+        const drawer = await screen.findByTestId("usage-drawer")
+        expect(drawer).toHaveAttribute("aria-modal", "true")
+        fireEvent.keyDown(document, { key: "Escape" })
+        await waitFor(() => expect(screen.queryByTestId("usage-drawer")).not.toBeInTheDocument())
+        expect(lastSearch).not.toContain("realm=")
+    })
+
+    it("ignores Escape and is not modal in a background Memba OS window", async () => {
+        serve(OK)
+        mount("/usage?realm=gno.land/r/demo/boards", false)
+        const drawer = await screen.findByTestId("usage-drawer")
+        expect(drawer).not.toHaveAttribute("aria-modal")
+        fireEvent.keyDown(document, { key: "Escape" })
+        await afterCloseAnimation()
+        expect(screen.getByTestId("usage-drawer")).toBeInTheDocument()
+        expect(lastSearch).toContain("realm=")
+    })
+
+    it("stays open on the new realm when the route changes during the close animation", async () => {
+        serve(OK)
+        mount("/usage?realm=gno.land/r/demo/boards")
+        await screen.findByTestId("usage-drawer")
+        fireEvent.keyDown(document, { key: "Escape" })
+        act(() => { void navigateTo("/usage?realm=gno.land/r/demo/users") })
+        await afterCloseAnimation()
+        const drawer = screen.getByTestId("usage-drawer")
+        expect(drawer).toHaveClass("visible")
+        expect(lastSearch).toContain("demo/users")
+    })
+
+    it("stays open when the route leaves and comes back to the closing realm", async () => {
+        serve(OK)
+        mount("/usage?realm=gno.land/r/demo/boards")
+        await screen.findByTestId("usage-drawer")
+        fireEvent.keyDown(document, { key: "Escape" })
+        act(() => { void navigateTo("/usage?realm=gno.land/r/demo/users") })
+        act(() => { void navigateTo("/usage?realm=gno.land/r/demo/boards") })
+        await afterCloseAnimation()
+        expect(screen.getByTestId("usage-drawer")).toHaveClass("visible")
+        expect(lastSearch).toContain("demo/boards")
     })
 
     it("says a day is not rolled up yet instead of no activity", async () => {

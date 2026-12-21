@@ -202,7 +202,32 @@ describe("fillRealmUsageSeries", () => {
             coverage: coverage({ enabled: false, disabled_at: "2026-12-14T13:00:00Z" }),
             series: [point("2026-12-14T12:00:00Z", 2)],
         })
-        expect(fillRealmUsageSeries(d).map(p => p.bucket.slice(11, 13))).toEqual(["10", "11", "12", "13"])
+        // Counting stopped at 13:00: the 13:00 bucket holds nothing counted.
+        expect(fillRealmUsageSeries(d).map(p => p.bucket.slice(11, 13))).toEqual(["10", "11", "12"])
+    })
+
+    it("gives a 24h window 24 hourly buckets: the window end is excluded", () => {
+        const d = detail({
+            period: "24h", series_bucket: "hour", from: "2026-12-13T15:00:00Z", to: "2026-12-14T15:00:00Z",
+            coverage: coverage({ first_enabled_at: "2026-11-01T00:00:00Z" }),
+            series: [point("2026-12-14T12:00:00Z", 2)],
+        })
+        const hours = fillRealmUsageSeries(d).map(p => p.bucket.slice(11, 16))
+        expect(hours).toHaveLength(24)
+        expect(new Set(hours).size).toBe(24)
+        expect(hours[0]).toBe("15:00")
+        expect(hours[23]).toBe("14:00")
+    })
+
+    it("drops a point whose bucket does not parse", () => {
+        const d = detail({
+            from: "2026-12-07T00:00:00Z", to: "2026-12-09T00:00:00Z",
+            coverage: coverage({ first_enabled_at: "2026-11-01T00:00:00Z" }),
+            series: [point("not-a-date", 9), point("2026-12-08T00:00:00Z", 4)],
+        })
+        const out = fillRealmUsageSeries(d)
+        expect(out.map(p => p.bucket.slice(0, 10))).toEqual(["2026-12-07", "2026-12-08"])
+        expect(out.map(p => p.calls)).toEqual([0, 4])
     })
 })
 

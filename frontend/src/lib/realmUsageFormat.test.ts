@@ -15,6 +15,13 @@ describe("realm usage formatting", () => {
         expect(formatRate(0.5)).toBe("50%")
     })
 
+    it("keeps an abnormal failure rate between 0% and 100%", () => {
+        expect(formatRate(1.7)).toBe("100%")
+        expect(formatRate(-0.2)).toBe("0.0%")
+        expect(formatRate(Number.POSITIVE_INFINITY)).toBe("—")
+        expect(formatRate(Number.NaN)).toBe("—")
+    })
+
     it("formats fees in GNOT", () => {
         expect(formatFees(0)).toBe("0 GNOT")
         expect(formatFees(2_500_000)).toBe("2.5 GNOT")

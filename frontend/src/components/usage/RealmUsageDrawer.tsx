@@ -1,7 +1,9 @@
 /**
  * RealmUsageDrawer — one realm's usage over the selected period: totals, a
  * time series, top functions and top error kinds. Slide-in panel like the
- * Directory drawer; Escape or the backdrop closes it.
+ * Directory drawer; Escape or the backdrop closes it. In a Memba OS window
+ * that is not the active one, the drawer is not modal and ignores Escape, so
+ * it does not block the shell shortcuts.
  *
  * Rendered in a portal: the page wrapper animates with a transform, which would
  * make the fixed panel scroll with the page and clip it. Inside a Memba OS
@@ -16,6 +18,7 @@ import { createPortal } from "react-dom"
 import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useFocusTrap } from "../../hooks/useFocusTrap"
 import { useRealmUsageDetail } from "../../hooks/useRealmUsage"
+import { useWindowActive } from "../../os/page/WindowActivity"
 import { fillRealmUsageSeries, type RealmUsageDetail, type RealmUsagePeriod } from "../../lib/realmUsage"
 import {
     formatBucket,
@@ -61,27 +64,44 @@ function usePortalTarget(): [(el: HTMLElement | null) => void, HTMLElement | nul
 export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: RealmUsageDrawerProps) {
     const query = useRealmUsageDetail(path, period)
     const [anchorRef, target] = usePortalTarget()
-    const [visible, setVisible] = useState(false)
+    const windowActive = useWindowActive()
+    const [opened, setOpened] = useState(false)
+    const [closing, setClosing] = useState(false)
+    // A new realm path during the close animation reopens the drawer.
+    const [shownPath, setShownPath] = useState(path)
+    if (shownPath !== path) {
+        setShownPath(path)
+        setClosing(false)
+    }
+    const visible = opened && !closing
     const panelRef = useRef<HTMLDivElement>(null)
     const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     useFocusTrap(panelRef, target !== null)
 
     const handleClose = useCallback(() => {
-        setVisible(false)
+        setClosing(true)
         if (closeTimer.current) clearTimeout(closeTimer.current)
         closeTimer.current = setTimeout(onClose, 250)
     }, [onClose])
 
+    // The route moved to another realm during the close animation: cancel the
+    // close, or it would close the drawer just opened on the new realm.
     useEffect(() => {
-        const frame = requestAnimationFrame(() => setVisible(true))
+        if (closeTimer.current) clearTimeout(closeTimer.current)
+        closeTimer.current = null
+    }, [path])
+
+    useEffect(() => {
+        const frame = requestAnimationFrame(() => setOpened(true))
         return () => { cancelAnimationFrame(frame); if (closeTimer.current) clearTimeout(closeTimer.current) }
     }, [])
 
     useEffect(() => {
+        if (!windowActive) return
         const handler = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose() }
         document.addEventListener("keydown", handler)
         return () => document.removeEventListener("keydown", handler)
-    }, [handleClose])
+    }, [handleClose, windowActive])
 
     const drawer = (
         <div className={`usage-drawer-overlay${visible ? " visible" : ""}`} onClick={handleClose}>
@@ -90,7 +110,7 @@ export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: Realm
                 className={`usage-drawer${visible ? " visible" : ""}`}
                 onClick={e => e.stopPropagation()}
                 role="dialog"
-                aria-modal="true"
+                aria-modal={windowActive ? "true" : undefined}
                 aria-label={`${shortPkgName(path)} usage`}
                 data-testid="usage-drawer"
             >
@@ -217,7 +237,11 @@ function RealmUsageDetailView({ detail }: { detail: RealmUsageDetail }) {
                     <p className="usage-muted" data-testid="usage-errors-since">Errors are kept for a shorter time: counted since {formatUtc(errors.since)}.</p>
                 )}
                 {errors.kinds.length === 0 ? (
-                    <p className="usage-muted">No failed calls in this period.</p>
+                    <p className="usage-muted" data-testid="usage-errors-empty">
+                        {errors.retention_limited
+                            ? `No failed calls since ${formatUtc(errors.since)}; earlier failures in this period are no longer kept.`
+                            : "No failed calls in this period."}
+                    </p>
                 ) : (
                     <table className="usage-table usage-table--compact">
                         <thead><tr><th scope="col">Error</th><th scope="col" className="num">Count</th></tr></thead>

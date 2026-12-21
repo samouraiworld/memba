@@ -14,10 +14,14 @@ export function formatCount(n: number): string {
     return Math.abs(n) >= 100_000 ? compact.format(n) : whole.format(n)
 }
 
-/** A 0..1 ratio as a percentage; null (no calls) as an em dash. */
+/**
+ * A 0..1 ratio as a percentage; null (no calls) or a non-finite value as an
+ * em dash. A value outside 0..1 is clamped, so it never shows as a negative
+ * percent or more than 100%.
+ */
 export function formatRate(rate: number | null): string {
     if (rate === null || !Number.isFinite(rate)) return "—"
-    const pct = rate * 100
+    const pct = Math.min(1, Math.max(0, rate)) * 100
     if (pct > 0 && pct < 0.1) return "<0.1%"
     return `${pct.toFixed(pct >= 10 ? 0 : 1)}%`
 }

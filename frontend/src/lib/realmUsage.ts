@@ -324,7 +324,8 @@ const MAX_FILLED_BUCKETS = 1000
  * part of the window get a zero: before counting started or after it stopped,
  * nothing was counted, which is not the same as no activity. A day listed in
  * coverage.unrolled_days is not rolled up yet: it gets a point marked pending
- * (unknown figures), never a zero.
+ * (unknown figures), never a zero. A point whose bucket does not parse is
+ * dropped: it has no place on the time axis.
  */
 export function fillRealmUsageSeries(d: RealmUsageDetail): RealmUsagePoint[] {
     const step = BUCKET_MS[d.series_bucket]
@@ -342,8 +343,12 @@ export function fillRealmUsageSeries(d: RealmUsageDetail): RealmUsagePoint[] {
 
     const unrolled = new Set(d.series_bucket === "day" ? d.coverage.unrolled_days : [])
     const byTime = new Map<number, RealmUsagePoint>()
-    for (const p of d.series) byTime.set(time(p.bucket), p)
-    for (let t = from; t <= end; t += step) {
+    for (const p of d.series) {
+        const t = time(p.bucket)
+        if (Number.isFinite(t)) byTime.set(t, p)
+    }
+    // The window is [from, to): the bucket that starts at `to` is outside it.
+    for (let t = from; t < end; t += step) {
         if (!byTime.has(t)) {
             const bucket = new Date(t).toISOString()
             byTime.set(t, {
