@@ -56,6 +56,11 @@ var startTime = time.Now()
 // dev may still use all three.
 // getenv is injected for testability.
 func productionConfigErrors(getenv func(string) string) []string {
+	// A typo such as MEMBA_ENV=prod (or a quoted "production") would leave
+	// every check below off: refused in any mode.
+	if deployenv.UnknownEnv(getenv) {
+		return []string{deployenv.EnvVar + " is set to an unknown value — use production, development, or leave it unset"}
+	}
 	if !deployenv.Production(getenv) {
 		return nil
 	}
@@ -86,17 +91,18 @@ func productionConfigErrors(getenv func(string) string) []string {
 // productionConfigWarnings returns non-fatal production hygiene warnings, logged loudly
 // at startup but never boot-blocking: bricking prod over these values would be worse
 // than the values themselves. No-op outside production (deployenv.Production) so
-// local dev keeps permissive defaults, except for an unknown MEMBA_ENV value,
-// which is warned about anywhere. getenv is injected for testability.
+// local dev keeps permissive defaults (an unknown MEMBA_ENV value is refused by
+// productionConfigErrors). getenv is injected for testability.
 func productionConfigWarnings(getenv func(string) string) []string {
-	var warns []string
-	// A typo such as MEMBA_ENV=prod leaves every production check off: warned
-	// about in any mode.
-	if deployenv.UnknownEnv(getenv) {
-		warns = append(warns, deployenv.EnvVar+" is set to an unknown value (known: production, development) — the server runs in dev mode unless FLY_APP_NAME is set.")
-	}
 	if !deployenv.Production(getenv) {
-		return warns
+		return nil
+	}
+	var warns []string
+	if deployenv.OnFly(getenv) && strings.EqualFold(strings.TrimSpace(getenv(deployenv.EnvVar)), "development") {
+		warns = append(warns, deployenv.EnvVar+"=development is ignored: FLY_APP_NAME is set, so the server runs in production mode.")
+	}
+	if !deployenv.OnFly(getenv) && strings.TrimSpace(getenv("TRUSTED_PROXY")) == "" {
+		warns = append(warns, "TRUSTED_PROXY is unset off Fly — rate limits key on the connection address; behind a reverse proxy every client then shares the proxy's limits. Set TRUSTED_PROXY=1 once the proxy overwrites X-Forwarded-For and clears Fly-Client-IP.")
 	}
 	// Same emptiness rule as service.questAdminAddresses: blanks and stray commas
 	// resolve to no admins.
@@ -341,7 +347,8 @@ func main() {
 	slog.Info("database initialized", "path", dbPath)
 
 	// Production refuses to start with an unsafe login configuration (a
-	// missing ED25519_SEED, unsigned logins allowed). No-op outside production.
+	// missing ED25519_SEED, unsigned logins allowed) and with an unknown
+	// MEMBA_ENV value. Otherwise a no-op outside production.
 	if errs := productionConfigErrors(os.Getenv); len(errs) > 0 {
 		for _, e := range errs {
 			slog.Error("production config error", "detail", e)
@@ -351,7 +358,7 @@ func main() {
 
 	// W0.6: surface production hygiene config (quest claim review disabled,
 	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op
-	// outside production, except an unknown MEMBA_ENV value.
+	// outside production.
 	for _, w := range productionConfigWarnings(os.Getenv) {
 		slog.Warn("production config warning", "detail", w)
 	}
@@ -1271,7 +1278,8 @@ var limiter *ratelimit.Limiter
 // TRUSTED_PROXY opt-in, or the platform-injected FLY_APP_NAME which is only
 // present when running on Fly behind its edge (deployenv.OnFly). MEMBA_ENV
 // does NOT imply a proxy: a production host other than Fly must opt in with
-// TRUSTED_PROXY, after its proxy overwrites the client-IP headers. Off the
+// TRUSTED_PROXY, after its proxy overwrites X-Forwarded-For and clears
+// Fly-Client-IP (read first when trusted, ratelimit.ExtractIP). Off the
 // edge (e.g. local/direct), these headers are client-spoofable, so we fall
 // back to RemoteAddr — see ratelimit.ExtractIP (finding S-F2).
 var trustProxy = trustProxyFrom(os.Getenv)

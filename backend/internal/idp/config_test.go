@@ -384,6 +384,15 @@ func TestAPIHostsEnv(t *testing.T) {
 	base := prodEnv(t)
 	delete(base, "FLY_APP_NAME")
 	base["MEMBA_ENV"] = "production"
+	// Off Fly, production needs the API hosts named; on Fly the .fly.dev host
+	// stands in (prodEnv has no MEMBA_API_HOSTS).
+	if errs := ProductionConfigErrors(envOf(base)); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv+" is required") }) {
+		t.Fatalf("MEMBA_ENV=production off Fly without %s: %v", APIHostsEnv, errs)
+	}
+	if errs := ProductionConfigErrors(envOf(prodEnv(t))); len(errs) != 0 {
+		t.Fatalf("on Fly without %s: %v", APIHostsEnv, errs)
+	}
+	base[APIHostsEnv] = "api.memba.club"
 	if errs := ProductionConfigErrors(envOf(base)); len(errs) != 0 {
 		t.Fatalf("complete config under MEMBA_ENV: %v", errs)
 	}
@@ -393,6 +402,8 @@ func TestAPIHostsEnv(t *testing.T) {
 		"case and https port": {APIHostsEnv: "API.Memba.Club:443", IssuerEnv: "https://api.memba.club"},
 		"URL form":            {APIHostsEnv: "https://api.memba.club", IssuerEnv: "https://api.memba.club"},
 		"other port":          {APIHostsEnv: "api.memba.club:8443", IssuerEnv: "https://api.memba.club"},
+		"trailing dot":        {APIHostsEnv: "api.memba.club.", IssuerEnv: "https://api.memba.club"},
+		"IPv6":                {APIHostsEnv: "[2001:db8::1]", IssuerEnv: "https://[2001:db8::1]"},
 	}
 	for name, over := range rejected {
 		t.Run(name, func(t *testing.T) {
@@ -405,7 +416,8 @@ func TestAPIHostsEnv(t *testing.T) {
 	if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: "api.memba.club"})); len(errs) != 0 {
 		t.Fatalf("issuer on its own host: %v", errs)
 	}
-	for _, bad := range []string{"api.memba.club/v1", "api memba", "https://", "ftp://api.memba.club"} {
+	for _, bad := range []string{"api.memba.club/v1", "api memba", "https://", "ftp://api.memba.club", "http://api.memba.club",
+		"bücher.example", "*.memba.club", "api.memba.club:", "api.memba.club:99999", "user@api.memba.club"} {
 		if errs := ProductionConfigErrors(with(base, map[string]string{APIHostsEnv: bad})); !slices.ContainsFunc(errs, func(e string) bool { return strings.Contains(e, APIHostsEnv) }) {
 			t.Fatalf("malformed %s=%q accepted: %v", APIHostsEnv, bad, errs)
 		}

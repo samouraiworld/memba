@@ -563,11 +563,37 @@ func TestProductionConfigErrors_MembaEnv(t *testing.T) {
 	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production"})); !has(warns, "METRICS_BEARER") || !has(warns, "QUEST_ADMIN_ADDRESSES") {
 		t.Fatalf("MEMBA_ENV=production: want the production warnings, got %v", warns)
 	}
-	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "prod"})); !has(warns, "MEMBA_ENV") {
-		t.Fatalf("an unknown MEMBA_ENV value must be warned about, got %v", warns)
+	// A typo must not leave the checks off: an unknown value stops startup,
+	// on Fly or not.
+	for _, v := range []string{"prod", `"production"`, "staging"} {
+		if errs := productionConfigErrors(env(map[string]string{"MEMBA_ENV": v})); !has(errs, "MEMBA_ENV") {
+			t.Fatalf("MEMBA_ENV=%s must fail startup, got %v", v, errs)
+		}
+		if errs := productionConfigErrors(env(map[string]string{"MEMBA_ENV": v, "FLY_APP_NAME": "memba-backend", "ED25519_SEED": seed})); !has(errs, "MEMBA_ENV") {
+			t.Fatalf("MEMBA_ENV=%s on Fly must fail startup, got %v", v, errs)
+		}
 	}
 	if warns := productionConfigWarnings(env(nil)); len(warns) != 0 {
 		t.Fatalf("dev: want no warnings, got %v", warns)
+	}
+	// FLY_APP_NAME wins over MEMBA_ENV=development, and says so.
+	flyDev := env(map[string]string{"FLY_APP_NAME": "memba-backend", "MEMBA_ENV": "development", "ED25519_SEED": seed, "MEMBA_ALLOW_UNSIGNED_AUTH": "1"})
+	if errs := productionConfigErrors(flyDev); !has(errs, "MEMBA_ALLOW_UNSIGNED_AUTH") {
+		t.Fatalf("Fly with MEMBA_ENV=development must stay production, got %v", errs)
+	}
+	if warns := productionConfigWarnings(flyDev); !has(warns, "MEMBA_ENV=development is ignored") {
+		t.Fatalf("Fly with MEMBA_ENV=development: want a warning, got %v", warns)
+	}
+	// Off Fly, production without TRUSTED_PROXY is warned about (rate limits
+	// would key on the proxy address); on Fly or with the opt-in it is not.
+	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production"})); !has(warns, "TRUSTED_PROXY") {
+		t.Fatalf("off Fly without TRUSTED_PROXY: want a warning, got %v", warns)
+	}
+	if warns := productionConfigWarnings(env(map[string]string{"MEMBA_ENV": "production", "TRUSTED_PROXY": "1"})); has(warns, "TRUSTED_PROXY") {
+		t.Fatalf("off Fly with TRUSTED_PROXY=1: no proxy warning wanted, got %v", warns)
+	}
+	if warns := productionConfigWarnings(env(map[string]string{"FLY_APP_NAME": "memba-backend"})); has(warns, "TRUSTED_PROXY") {
+		t.Fatalf("on Fly: no proxy warning wanted, got %v", warns)
 	}
 }
 

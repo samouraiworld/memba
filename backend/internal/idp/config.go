@@ -216,6 +216,12 @@ func parseConfig(getenv func(string) string, production bool) (Config, []string)
 			for _, entry := range badHosts {
 				bad("%s: %q is not a host name (host or host:port, or an https URL with no path)", APIHostsEnv, entry)
 			}
+			// On Fly the API host comes from FLY_APP_NAME. Elsewhere only the
+			// operator knows it: without it the check below would compare the
+			// issuer with the app's own hosts only.
+			if deployenv.Production(getenv) && !deployenv.OnFly(getenv) && strings.Trim(getenv(APIHostsEnv), ", \t") == "" {
+				bad("%s is required in production off Fly when %s is set: list the hosts the API is served on", APIHostsEnv, IssuerEnv)
+			}
 			for _, host := range hosts {
 				// Without the port: browsers share cookies, __Host- ones
 				// included, across the ports of one host name.
@@ -290,7 +296,14 @@ func parseAPIHost(entry string) (string, bool) {
 		(u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || strings.ContainsAny(entry, " \t") {
 		return "", false
 	}
-	return normalizeHost(u.Host, raw), true
+	host := normalizeHost(u.Host, raw)
+	// The host must be one a browser writes in an origin (ASCII, canonical
+	// IP, valid port), the form the issuer host is compared in: a Unicode
+	// name or a wildcard would never match it.
+	if auth.CheckSignDataOrigin("https://"+host) != nil {
+		return "", false
+	}
+	return host, true
 }
 
 // parseSigningKey reads the base64 of a PKCS#8 PEM P-256 private key.
