@@ -61,7 +61,7 @@ A dedicated machine removes both.
 ## Install (first time)
 
 Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
-`age` and `sqlite3` (for the backup smoke test).
+`age`, `openssl` (rehearsal seed) and `sqlite3` (for the backup smoke test).
 
 1. Create `/srv/memba/{app,secrets,data}` owned by root, `secrets` mode 0700.
 2. Copy this directory to `/srv/memba/app/`. Copy `.env.example` to `.env` and set
@@ -158,12 +158,15 @@ its WAL, and delete it right after the rehearsal.
 
 Rehearsal boot on the restored file (binary only, no Litestream, no bucket key,
 every side effect off, port 127.0.0.1:8092). Its secret file is an allow-list
-cut from the prod one, never the prod file itself; see
+cut from the prod one, never the prod file itself, plus a throwaway
+`ED25519_SEED` (prod's seed signs sessions that prod accepts); see
 `secrets/rehearsal.env.example`:
 
 ```sh
-(umask 077; grep -E '^(ED25519_SEED|CORS_ORIGINS|GNO_CHAIN_ID|MEMBA_ACCEPTED_CHAIN_IDS|GNO_RPC_URL|MEMBA_NATIVE_GNO_RPC_URL|GITHUB_OAUTH_CLIENT_ID|QUEST_ADMIN_ADDRESSES|QUEST_SIGNER_CHAIN_ID|FEED_RPC_URL|FEED_START_BLOCK|INDEXER_GRAPHQL_URL|HOME_SNAPSHOT_RPC_URL|BLOCKPARTY_SEED_CHAIN_ID|BLOCKPARTY_SEED_RPC_URL|MEMBA_ENABLE_NATIVE_GNO_MULTISIG)=' \
-  /srv/memba/secrets/prod.env >/srv/memba/secrets/rehearsal.env)
+(umask 077
+ grep -E '^(CORS_ORIGINS|GNO_CHAIN_ID|MEMBA_ACCEPTED_CHAIN_IDS|GNO_RPC_URL|MEMBA_NATIVE_GNO_RPC_URL|GITHUB_OAUTH_CLIENT_ID|QUEST_ADMIN_ADDRESSES|QUEST_SIGNER_CHAIN_ID|FEED_RPC_URL|FEED_START_BLOCK|INDEXER_GRAPHQL_URL|HOME_SNAPSHOT_RPC_URL|BLOCKPARTY_SEED_CHAIN_ID|BLOCKPARTY_SEED_RPC_URL|MEMBA_ENABLE_NATIVE_GNO_MULTISIG)=' \
+  /srv/memba/secrets/prod.env >/srv/memba/secrets/rehearsal.env
+ echo "ED25519_SEED=$(openssl rand -hex 32)" >>/srv/memba/secrets/rehearsal.env)
 docker compose --profile rehearsal up -d memba-rehearsal
 curl -s http://127.0.0.1:8092/health
 docker compose --profile rehearsal down memba-rehearsal

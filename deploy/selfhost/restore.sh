@@ -133,7 +133,8 @@ prepare_dir() {
   # of reading as "no container".
   local real running
   real=$(realpath -e -- "$dir")
-  running=$(docker ps -q --filter "volume=$real")
+  # Both spellings: Compose records the source path as written, unresolved.
+  running=$(docker ps -q --filter "volume=$dir" --filter "volume=$real")
   [ -z "$running" ] ||
     die "a running container mounts $dir; stop it first (docker compose down)"
 }

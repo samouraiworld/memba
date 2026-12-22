@@ -43,6 +43,7 @@ for cmd in docker fallocate mkfs.ext4 blkid findmnt losetup mount systemctl syst
 done
 
 root=${MEMBA_ROOT:-/srv/memba}
+root=${root%/}
 [[ $root =~ ^/[A-Za-z0-9/._-]+$ ]] || die "MEMBA_ROOT must be an absolute path of [A-Za-z0-9/._-]"
 img="$root/volumes/$env_name.img"
 mnt="$root/data/$env_name"
@@ -63,6 +64,21 @@ done
 
 install -d -m 0755 "$root" "$root/data"
 install -d -m 0700 "$root/volumes"
+
+# Root acts on these paths: no other user may own them or write to them, else
+# that user could swap a path between the checks and the writes below.
+root_only() { # <path>
+  local owner mode
+  owner=$(stat -c %u -- "$1")
+  mode=$(stat -c %a -- "$1")
+  if [ "$owner" != 0 ] || (((8#$mode & 8#022) != 0)); then
+    die "$1 must be owned by root and not writable by group or others (owner $owner, mode $mode)"
+  fi
+}
+for path in "$root" "$root/data" "$root/volumes"; do
+  root_only "$path"
+done
+[ ! -e "$img" ] || root_only "$img"
 
 # The mount point, checked before anything writes to it or to fstab: a real
 # directory (or absent), and either mounted from $img or not mounted and empty.
@@ -123,12 +139,19 @@ else
   echo "made: fstab line (backup in $fstab.pre-memba)"
 fi
 
-# Mount it. The mount point was checked above.
+# Mount it. The mount point was checked above. The bare directory under the
+# mount is reset to root 0700 first, whoever made it: if the mount ever fails
+# later (nofail), the memba user cannot read or write the host's disk there.
 if [ "$mounted" = true ]; then
   echo "keep: $mnt mounted"
 else
+  chown root:root "$mnt"
+  chmod 0700 "$mnt"
   systemctl daemon-reload
   mount "$mnt"
+  source_dev=$(findmnt -rn -o SOURCE --mountpoint "$mnt")
+  backing=$(losetup -n -O BACK-FILE "$source_dev" 2>/dev/null || true)
+  [ "$backing" = "$img" ] || die "after mount, $mnt is mounted from $source_dev, not from $img"
   echo "made: mounted $mnt"
 fi
 
