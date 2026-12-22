@@ -1,3 +1,4 @@
-# Host-only files: never commit them.
+# Host-only files: never commit them. Only the .example files are tracked.
 /.env
-/secrets/*.env
+/secrets/*
+!/secrets/*.example

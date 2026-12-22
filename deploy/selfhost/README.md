@@ -10,11 +10,11 @@ in files that stay on the host (`.env`, `secrets/*.env`).
 | `.env.example` | Compose variables: image digest, optional image repository and root path |
 | `env/prod.env`, `env/staging.env` | Non-secret container values (from `backend/fly.toml` `[env]`) |
 | `env/side-effects-off.env` | Loaded last for staging and rehearsal: every chain write and webhook off |
-| `env/rehearsal.env` | Rehearsal only: removes the bucket key |
+| `env/rehearsal.env` | Rehearsal only: removes the bucket key and every key the rehearsal does not need |
 | `secrets/*.env.example` | Names of the secret values; the real files stay on the host |
 | `nginx/acme-http.conf` | Port 80 for every memba host: ACME webroot and HTTPS redirect |
 | `nginx/api.memba.club.conf` | TLS vhost of the production API |
-| `nginx/wallet-idp.conf` | TLS vhosts of both IdP hosts and the staging API |
+| `nginx/wallet-idp.samourai.app.conf`, `nginx/wallet-idp.staging.samourai.app.conf`, `nginx/api.staging.memba.club.conf` | TLS vhosts of both IdP hosts and the staging API, one file per host |
 | `setup-volume.sh` | Size-capped ext4 loop volume for one environment's data |
 | `restore.sh` | Litestream restore, generation list and backup smoke test |
 
@@ -52,7 +52,7 @@ A dedicated machine removes both.
 ```
 /srv/memba/                 MEMBA_ROOT (default)
   app/                      this directory, copied from a merged commit
-  secrets/  0700 root       prod.env, staging.env, bucket files (0600 root)
+  secrets/  0700 root       prod.env, staging.env, bucket files, rehearsal.env while it lasts (0600 root)
   volumes/  0700 root       <env>.img loop files
   data/<env>/               mounted loop volume, owned by the image's memba user
   rehearsal/                scratch restore target, deleted after use
@@ -95,9 +95,9 @@ Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
    ln -s ../sites-available/api.memba.club.conf /etc/nginx/sites-enabled/
    nginx -t && systemctl reload nginx
    ```
-   `certonly` never edits the nginx files. `wallet-idp.conf` needs the
-   certificates of `wallet-idp.samourai.app`, `wallet-idp.staging.samourai.app`
-   and `api.staging.memba.club` before `nginx -t` accepts it.
+   `certonly` never edits the nginx files. Each vhost file names one host and
+   needs only that host's certificate: install the IdP and staging API files
+   the same way, each once its own certificate exists.
 7. Check the configuration without printing secrets:
    ```sh
    docker compose config --no-env-resolution
@@ -157,13 +157,18 @@ restore. Restore only reads the bucket.
 its WAL, and delete it right after the rehearsal.
 
 Rehearsal boot on the restored file (binary only, no Litestream, no bucket key,
-every side effect off, port 127.0.0.1:8092):
+every side effect off, port 127.0.0.1:8092). Its secret file is an allow-list
+cut from the prod one, never the prod file itself; see
+`secrets/rehearsal.env.example`:
 
 ```sh
+(umask 077; grep -E '^(ED25519_SEED|CORS_ORIGINS|GNO_CHAIN_ID|MEMBA_ACCEPTED_CHAIN_IDS|GNO_RPC_URL|MEMBA_NATIVE_GNO_RPC_URL|GITHUB_OAUTH_CLIENT_ID|QUEST_ADMIN_ADDRESSES|QUEST_SIGNER_CHAIN_ID|FEED_RPC_URL|FEED_START_BLOCK|INDEXER_GRAPHQL_URL|HOME_SNAPSHOT_RPC_URL|BLOCKPARTY_SEED_CHAIN_ID|BLOCKPARTY_SEED_RPC_URL|MEMBA_ENABLE_NATIVE_GNO_MULTISIG)=' \
+  /srv/memba/secrets/prod.env >/srv/memba/secrets/rehearsal.env)
 docker compose --profile rehearsal up -d memba-rehearsal
 curl -s http://127.0.0.1:8092/health
 docker compose --profile rehearsal down memba-rehearsal
 rm -rf /srv/memba/rehearsal
+rm -f /srv/memba/secrets/rehearsal.env
 ```
 
 ## Rollback
@@ -178,11 +183,25 @@ rm -rf /srv/memba/rehearsal
 
 ## Staging
 
-`docker compose --profile staging up -d memba-staging` runs on port 8091 with
-its own data volume and `secrets/staging.env` (its own bucket and key, never a
-prod value). Its first boot starts an empty DB when the staging bucket has no
-replica. `env/side-effects-off.env` is loaded last, so no worker writes to a
-chain or posts to a webhook, and the attester mnemonic is empty.
+`memba-staging` runs on port 8091 with its own data volume and
+`secrets/staging.env` (its own bucket and key, never a prod value).
+`env/side-effects-off.env` is loaded last, so no worker writes to a chain or
+posts to a webhook, and the attester mnemonic is empty.
+
+First boot only: the staging bucket has no replica yet, so allow an empty DB
+for this one run, wait for the first generation, then start it normally.
+`MEMBA_ALLOW_EMPTY_DB_BOOTSTRAP` is never in a file: left on, a later boot
+that cannot read the replica would start an empty DB instead of failing.
+
+```sh
+docker compose --profile staging run -d --name memba-staging-bootstrap \
+  -e MEMBA_ALLOW_EMPTY_DB_BOOTSTRAP=1 memba-staging
+./restore.sh --env /srv/memba/secrets/staging.env --list   # repeat until a generation shows
+docker stop -t 60 memba-staging-bootstrap && docker rm memba-staging-bootstrap
+docker compose --profile staging up -d memba-staging
+```
+
+Later starts: `docker compose --profile staging up -d memba-staging`.
 
 ## Move to another host
 
@@ -199,6 +218,10 @@ unrestorable. On the new host:
    policy can bring back a removed container). Before the stop, record
    `docker compose exec memba /app/memba db-stats`; after it, `restore.sh
    --list` shows the newest generation's `end` at the time of the stop.
+   Then revoke the old host's bucket key in the provider: that, not the
+   stopped container, is what fences the single writer, since a revoked key
+   cannot write even if the old container comes back. The new host uses its
+   own new key, so the old one is never needed again.
 4. On the new host, restore into `data/prod` (its `db-stats` must equal the
    record of step 3), `docker compose up -d memba`,
    check `/health`, then switch DNS for `api.memba.club` and the IdP hosts

@@ -36,6 +36,7 @@ Full changelogs are split by version range for easier navigation:
 - The `.fly.dev` API host and the implicit proxy-header trust stay tied to `FLY_APP_NAME`: off Fly, proxy trust needs `TRUSTED_PROXY` (warned about when unset).
 - `MEMBA_API_HOSTS` (comma list) names the API hosts the IdP issuer must not share, next to the Fly host, CORS origins and login domains. Required in production off Fly once the IdP is on.
 - New read-only `memba db-stats` subcommand: row count per table and the feed cursor as one JSON line, a coarse data fingerprint for restores and host moves (bounded to 60 s).
+
 ### Self-hosted backend deployment files (2026-12-21)
 
 - Add `deploy/selfhost/`: a Docker Compose file for the backend (`memba`, plus `memba-staging` and a `memba-rehearsal` boot behind profiles), pinned by image digest, non-root, read-only root filesystem, no capabilities, CPU, memory and PID limits, loopback-only ports, 60 s stop grace for the Litestream final sync.

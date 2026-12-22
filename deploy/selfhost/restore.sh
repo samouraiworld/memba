@@ -52,6 +52,9 @@ done
 [ -n "$env_file" ] || die "--env <bucket.env> is required"
 [ -f "$env_file" ] || die "no such env file: $env_file"
 [ -z "$timestamp" ] || [ "$mode" = restore ] || die "--timestamp goes with --out only"
+[ -z "$timestamp" ] ||
+  [[ $timestamp =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$ ]] ||
+  die "--timestamp must be RFC3339, such as 2026-12-21T09:30:00Z: $timestamp"
 command -v docker >/dev/null || die "missing command: docker"
 [ "$mode" = list ] || [ "$(id -u)" -eq 0 ] || die "--out and --smoke must run as root (they set file owners)"
 
@@ -126,7 +129,12 @@ prepare_dir() {
     [ -d "$(dirname "$dir")" ] || die "parent of $dir does not exist"
     install -d -m 0700 -o "$uid" -g "$gid" "$dir"
   fi
-  [ -z "$(docker ps -q --filter "volume=$dir")" ] ||
+  # On its own line, so a failed `docker ps` stops the script (set -e) instead
+  # of reading as "no container".
+  local real running
+  real=$(realpath -e -- "$dir")
+  running=$(docker ps -q --filter "volume=$real")
+  [ -z "$running" ] ||
     die "a running container mounts $dir; stop it first (docker compose down)"
 }
 
@@ -172,7 +180,11 @@ case $mode in
     echo "== integrity-check --require-schema"
     memba "$dir" "$tmp" integrity-check --require-schema
     rm -f "$dir/$tmp-wal" "$dir/$tmp-shm" "$dir/$tmp-journal"
-    mv "$dir/$tmp" "$out"
+    # A hard link never replaces an existing file: if a DB appeared at $out
+    # since the check above, ln fails and that DB is kept.
+    ln -- "$dir/$tmp" "$out" || die "$out appeared during the restore; it was not replaced"
+    # The temporary name and the sidecars Litestream leaves next to it.
+    rm -f -- "$dir/$tmp"*
     echo "== db-stats"
     memba "$dir" "$base" db-stats
     ls -ln "$out"

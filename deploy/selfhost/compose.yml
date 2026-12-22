@@ -94,8 +94,10 @@ services:
     networks: [staging]
 
   # Phase 2 rehearsal boot: the binary alone (no Litestream replicate), on a
-  # restored copy of the prod DB, with the prod secrets but every side effect
-  # off, no attester mnemonic and no bucket key. Never restarts on its own.
+  # restored copy of the prod DB. Its secret file is an allow-list cut from the
+  # prod one (secrets/rehearsal.env.example), never secrets/prod.env itself:
+  # no attester mnemonic, no bucket key, no API or signing key it does not need,
+  # and every side effect off. Never restarts on its own.
   memba-rehearsal:
     <<: *hardening
     profiles: [rehearsal]
@@ -113,13 +115,14 @@ services:
       - path: env/prod.env
         format: raw
         required: true
-      - path: ${MEMBA_ROOT:-/srv/memba}/secrets/prod.env
-        format: raw
-        required: true
-      - path: env/side-effects-off.env
+      - path: ${MEMBA_ROOT:-/srv/memba}/secrets/rehearsal.env
         format: raw
         required: true
       - path: env/rehearsal.env
+        format: raw
+        required: true
+      # Last, as in staging, so it beats any switch left in the files above.
+      - path: env/side-effects-off.env
         format: raw
         required: true
     volumes:

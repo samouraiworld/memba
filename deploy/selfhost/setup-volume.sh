@@ -56,8 +56,29 @@ gid=$(docker run --rm --network none --entrypoint id "$image" -g memba)
 [[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[1-9][0-9]*$ ]] ||
   die "could not read a non-root memba uid/gid from $image (got '$uid:$gid')"
 
+# No symlink anywhere on the paths: each one must already be its own real path.
+for path in "$root" "$img" "$mnt"; do
+  [ "$(realpath -m -- "$path")" = "$path" ] || die "$path is or goes through a symlink"
+done
+
 install -d -m 0755 "$root" "$root/data"
 install -d -m 0700 "$root/volumes"
+
+# The mount point, checked before anything writes to it or to fstab: a real
+# directory (or absent), and either mounted from $img or not mounted and empty.
+mounted=false
+if [ -L "$mnt" ] || { [ -e "$mnt" ] && [ ! -d "$mnt" ]; }; then
+  die "$mnt exists and is not a plain directory"
+fi
+if findmnt -rn --mountpoint "$mnt" >/dev/null; then
+  source_dev=$(findmnt -rn -o SOURCE --mountpoint "$mnt")
+  backing=$(losetup -n -O BACK-FILE "$source_dev" 2>/dev/null || true)
+  [ "$backing" = "$img" ] || die "$mnt is mounted from $source_dev, not from $img"
+  mounted=true
+elif [ -d "$mnt" ]; then
+  contents=$(ls -A -- "$mnt")
+  [ -z "$contents" ] || die "$mnt is not mounted but holds files; move them away first"
+fi
 
 # 1. Filesystem. Never mkfs over an existing file.
 if [ -e "$img" ]; then
@@ -74,31 +95,38 @@ else
   echo "made: ext4 in $img ($size)"
 fi
 
-# 2. fstab line, added once.
+# 2. fstab line, added once. The new fstab is written to a temporary file next
+# to it, checked by findmnt, then renamed over /etc/fstab in one step: a failed
+# check or an interrupted run leaves /etc/fstab as it was.
 # nofail: a broken volume must never send the host to emergency mode.
 line="$img $mnt ext4 loop,nofail,nodev,nosuid,noexec,noatime 0 0"
+install -d -m 0700 "$mnt"
 if grep -qxF -- "$line" "$fstab"; then
   echo "keep: fstab line"
 else
   if awk -v m="$mnt" '$1 !~ /^#/ && $2 == m { found = 1 } END { exit !found }' "$fstab"; then
     die "$fstab already mounts something else on $mnt"
   fi
+  [ -f "$fstab" ] && [ ! -L "$fstab" ] || die "$fstab is not a regular file"
+  new_fstab="$fstab.memba.tmp"
+  rm -f "$new_fstab"
+  cp -p "$fstab" "$new_fstab"
+  last=$(tail -c 1 "$new_fstab")
+  [ -z "$last" ] || printf '\n' >>"$new_fstab"
+  printf '# memba %s data volume (deploy/selfhost/setup-volume.sh)\n%s\n' "$env_name" "$line" >>"$new_fstab"
+  if ! findmnt --verify --tab-file "$new_fstab" >&2; then
+    rm -f "$new_fstab"
+    die "findmnt --verify rejects $fstab with the new line (or an older line); $fstab is unchanged"
+  fi
   [ -e "$fstab.pre-memba" ] || cp -p "$fstab" "$fstab.pre-memba"
-  printf '# memba %s data volume (deploy/selfhost/setup-volume.sh)\n%s\n' "$env_name" "$line" >>"$fstab"
+  mv "$new_fstab" "$fstab"
   echo "made: fstab line (backup in $fstab.pre-memba)"
 fi
-findmnt --verify --tab-file "$fstab" >/dev/null 2>&1 ||
-  echo "warning: findmnt --verify reports a problem in $fstab; check it before the next boot" >&2
 
-# Mount it, refusing to hide files already written to the bare directory.
-install -d -m 0700 "$mnt"
-if findmnt -rn --mountpoint "$mnt" >/dev/null; then
-  source_dev=$(findmnt -rn -o SOURCE --mountpoint "$mnt")
-  backing=$(losetup -n -O BACK-FILE "$source_dev" 2>/dev/null || true)
-  [ "$backing" = "$img" ] || die "$mnt is mounted from $source_dev, not from $img"
+# Mount it. The mount point was checked above.
+if [ "$mounted" = true ]; then
   echo "keep: $mnt mounted"
 else
-  [ -z "$(ls -A "$mnt")" ] || die "$mnt is not mounted but holds files; move them away first"
   systemctl daemon-reload
   mount "$mnt"
   echo "made: mounted $mnt"
