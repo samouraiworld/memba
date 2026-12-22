@@ -131,17 +131,17 @@ describe("shouldEnforceFlagGate", () => {
 
 describe("assertSecureApiUrls", () => {
     it("fails a shipped build whose backend URL is plain http (browsers block it as mixed content: \"Failed to fetch\")", () => {
-        expect(() => assertSecureApiUrls({ VITE_API_URL: "http://memba-backend.fly.dev" })).toThrow(/VITE_API_URL.*https/)
+        expect(() => assertSecureApiUrls({ VITE_API_URL: "http://api.memba.club" })).toThrow(/VITE_API_URL.*https/)
         expect(() => assertSecureApiUrls({ VITE_GNOLOVE_API_URL: "http://gnolove-api.samourai.live" })).toThrow(/VITE_GNOLOVE_API_URL/)
         expect(() => assertSecureApiUrls({ VITE_GNO_MONITORING_API_URL: "http://gnomonitoring.samourai.live" })).toThrow(/VITE_GNO_MONITORING_API_URL/)
     })
 
     it("fails a URL that isn't a URL at all", () => {
-        expect(() => assertSecureApiUrls({ VITE_API_URL: "memba-backend.fly.dev" })).toThrow(/VITE_API_URL/)
+        expect(() => assertSecureApiUrls({ VITE_API_URL: "api.memba.club" })).toThrow(/VITE_API_URL/)
     })
 
     it("passes https, unset or empty values (the app's https defaults apply), and loopback for local e2e builds", () => {
-        expect(() => assertSecureApiUrls({ VITE_API_URL: "https://memba-backend.fly.dev" })).not.toThrow()
+        expect(() => assertSecureApiUrls({ VITE_API_URL: "https://api.memba.club" })).not.toThrow()
         expect(() => assertSecureApiUrls({})).not.toThrow()
         expect(() => assertSecureApiUrls({ VITE_API_URL: "" })).not.toThrow()
         for (const local of ["http://localhost:5174", "http://127.0.0.1:8080", "http://[::1]:8080"]) {

@@ -6,6 +6,8 @@ import {
     truncate,
     shortAddress,
     renderOgPage,
+    resolveFeedOgBackend,
+    DEFAULT_FEED_OG_BACKEND,
     type OgPost,
 } from "./feedOg"
 
@@ -182,5 +184,33 @@ describe("renderOgPage — escaping & length", () => {
         })
         expect(html).toContain("…")
         expect(html).not.toContain("z".repeat(300))
+    })
+})
+
+describe("resolveFeedOgBackend", () => {
+    it("stays on the Fly host when the variable is unset or empty", () => {
+        expect(DEFAULT_FEED_OG_BACKEND).toBe("https://memba-backend.fly.dev")
+        for (const v of [undefined, null, "", "   "]) {
+            expect(resolveFeedOgBackend(v)).toBe(DEFAULT_FEED_OG_BACKEND)
+        }
+    })
+
+    it("follows a plain https VITE_API_URL, without a trailing slash", () => {
+        expect(resolveFeedOgBackend("https://api.memba.club")).toBe("https://api.memba.club")
+        expect(resolveFeedOgBackend("https://api.memba.club/")).toBe("https://api.memba.club")
+        expect(resolveFeedOgBackend(" https://memba-backend.fly.dev ")).toBe("https://memba-backend.fly.dev")
+    })
+
+    it("falls back to the default for anything but a plain https URL", () => {
+        for (const v of [
+            "http://api.memba.club",
+            "api.memba.club",
+            "not a url",
+            "https://user:pass@api.memba.club",
+            "https://api.memba.club/?x=1",
+            "https://api.memba.club/#x",
+        ]) {
+            expect(resolveFeedOgBackend(v), v).toBe(DEFAULT_FEED_OG_BACKEND)
+        }
     })
 })
