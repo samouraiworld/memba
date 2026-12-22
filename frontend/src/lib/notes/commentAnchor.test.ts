@@ -34,7 +34,11 @@ describe('bounded rendered comment anchors', () => {
     it('bounds UTF-8 text, node traversal and selector sizes before searching', () => {
         expect(findCommentAnchor(root(`<p>${'x'.repeat(131072)}</p>`), { quote: 'z' }).status).toBe('absent')
         expect(findCommentAnchor(root(`<p>${'😀'.repeat(32769)}</p>`), { quote: '😀' }).status).toBe('unchecked')
-        expect(findCommentAnchor(root('<i></i>'.repeat(24001)), { quote: 'z' }).status).toBe('unchecked')
+        // Build the 24,001-node fixture via DOM APIs rather than innerHTML: jsdom's
+        // parse5 8.1.1 tree adapter scales quadratically on 24k sibling tags (>50s).
+        const many = root('')
+        for (let i = 0; i < 24001; i += 1) many.appendChild(document.createElement('i'))
+        expect(findCommentAnchor(many, { quote: 'z' }).status).toBe('unchecked')
         expect(findCommentAnchor(root('<p>quote</p>'), { quote: 'x'.repeat(1121) }).status).toBe('unchecked')
     })
     it('compares uint64 revisions without numeric precision loss or inventing older versions', () => {

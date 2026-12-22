@@ -47,10 +47,10 @@
     "@safe-global/api-kit": "5.0.4",
     "@safe-global/protocol-kit": "8.0.11",
     "@scure/bip39": "1.6.0",
-    "@sentry/react": "^10.78.0",
-    "@tanstack/query-sync-storage-persister": "^5.108.7",
-    "@tanstack/react-query": "^5.108.7",
-    "@tanstack/react-query-persist-client": "^5.108.7",
+    "@sentry/react": "^10.78.2",
+    "@tanstack/query-sync-storage-persister": "^5.108.9",
+    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query-persist-client": "^5.108.9",
     "@wagmi/core": "3.6.9",
     "buffer": "6.0.3",
     "codemirror": "^6.0.2",
@@ -71,12 +71,12 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@sentry/vite-plugin": "^5.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^25.9.13",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "0.187.0",
     "@vitejs/plugin-react": "^5.2.0",
@@ -85,12 +85,12 @@
     "eslint-plugin-react-hooks": "~7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "fake-indexeddb": "6.2.9",
-    "fast-check": "^4.11.0",
+    "fast-check": "^4.11.1",
     "globals": "^17.15.0",
     "js-yaml": "^4.3.3",
     "jsdom": "^29.1.1",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0",
+    "typescript-eslint": "^8.77.0",
     "vite": "^7.3.8",
     "vite-plugin-pwa": "^1.3.0",
     "vitest": "^4.1.12"
@@ -114,6 +114,7 @@
     "brace-expansion@>=2.0.0 <3.0.0": "^2.1.7",
     "brace-expansion@>=3.0.0 <4.0.0": "^3.0.9",
     "brace-expansion@>=4.0.0 <6.0.0": "^5.0.12",
-    "source-map-js": ">=1.2.2"
+    "source-map-js": ">=1.2.2",
+    "parse5": ">=8.1.1 <9"
   }
 }
