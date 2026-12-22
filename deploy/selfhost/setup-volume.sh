@@ -38,9 +38,14 @@ image=$3
 [[ $image =~ @sha256:[0-9a-f]{64}$ ]] || die "image must be pinned by digest (<repo>@sha256:<hex>)"
 [ "$(id -u)" -eq 0 ] || die "must run as root"
 
-for cmd in docker fallocate mkfs.ext4 blkid findmnt losetup mount systemctl systemd-escape; do
+for cmd in docker fallocate flock mkfs.ext4 blkid findmnt losetup mount sha256sum systemctl systemd-escape; do
   command -v "$cmd" >/dev/null || die "missing command: $cmd"
 done
+
+# One run at a time: two runs would each rewrite /etc/fstab from their own copy.
+# /run is root-only, so no other user can plant a link at the lock path.
+exec 9>/run/memba-setup-volume.lock
+flock -n 9 || die "another setup-volume.sh is running"
 
 root=${MEMBA_ROOT:-/srv/memba}
 root=${root%/}
@@ -124,18 +129,24 @@ else
     die "$fstab already mounts something else on $mnt"
   fi
   [ -f "$fstab" ] && [ ! -L "$fstab" ] || die "$fstab is not a regular file"
-  new_fstab="$fstab.memba.tmp"
-  rm -f "$new_fstab"
+  new_fstab=$(mktemp "$fstab.memba.XXXXXX")
+  trap 'rm -f "$new_fstab"' EXIT
   cp -p "$fstab" "$new_fstab"
+  copied=$(sha256sum <"$new_fstab")
   last=$(tail -c 1 "$new_fstab")
   [ -z "$last" ] || printf '\n' >>"$new_fstab"
   printf '# memba %s data volume (deploy/selfhost/setup-volume.sh)\n%s\n' "$env_name" "$line" >>"$new_fstab"
   if ! findmnt --verify --tab-file "$new_fstab" >&2; then
-    rm -f "$new_fstab"
     die "findmnt --verify rejects $fstab with the new line (or an older line); $fstab is unchanged"
   fi
+  # Another tool may have edited fstab since the copy: refuse rather than drop
+  # its change. This narrows the window to the rename below; it is no lock
+  # against a writer that does not take this script's lock.
+  current=$(sha256sum <"$fstab")
+  [ "$current" = "$copied" ] || die "$fstab changed during this run; it is unchanged by this script, run it again"
   [ -e "$fstab.pre-memba" ] || cp -p "$fstab" "$fstab.pre-memba"
   mv "$new_fstab" "$fstab"
+  trap - EXIT
   echo "made: fstab line (backup in $fstab.pre-memba)"
 fi
 
