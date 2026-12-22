@@ -5,6 +5,10 @@ dbs:
         bucket: $BUCKET_NAME
         path: memba
         endpoint: $AWS_ENDPOINT_URL_S3
+        # Signing region. With a custom endpoint and no region, Litestream
+        # 0.3.13 signs for us-east-1 and ignores AWS_REGION. Fly Tigris sets
+        # AWS_REGION=auto; Scaleway needs its own region (fr-par).
+        region: $AWS_REGION
         access-key-id: $AWS_ACCESS_KEY_ID
         secret-access-key: $AWS_SECRET_ACCESS_KEY
         retention: 168h  # 7 days of WAL segments
