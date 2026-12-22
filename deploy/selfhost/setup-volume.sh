@@ -67,11 +67,9 @@ for path in "$root" "$img" "$mnt"; do
   [ "$(realpath -m -- "$path")" = "$path" ] || die "$path is or goes through a symlink"
 done
 
-install -d -m 0755 "$root" "$root/data"
-install -d -m 0700 "$root/volumes"
-
 # Root acts on these paths: no other user may own them or write to them, else
 # that user could swap a path between the checks and the writes below.
+# Checked before install -d, which would silently reset the mode.
 root_only() { # <path>
   local owner mode
   owner=$(stat -c %u -- "$1")
@@ -80,10 +78,11 @@ root_only() { # <path>
     die "$1 must be owned by root and not writable by group or others (owner $owner, mode $mode)"
   fi
 }
-for path in "$root" "$root/data" "$root/volumes"; do
-  root_only "$path"
+for path in "$root" "$root/data" "$root/volumes" "$img"; do
+  [ ! -e "$path" ] || root_only "$path"
 done
-[ ! -e "$img" ] || root_only "$img"
+install -d -m 0755 "$root" "$root/data"
+install -d -m 0700 "$root/volumes"
 
 # The mount point, checked before anything writes to it or to fstab: a real
 # directory (or absent), and either mounted from $img or not mounted and empty.
@@ -131,7 +130,9 @@ else
   [ -f "$fstab" ] && [ ! -L "$fstab" ] || die "$fstab is not a regular file"
   new_fstab=$(mktemp "$fstab.memba.XXXXXX")
   trap 'rm -f "$new_fstab"' EXIT
-  cp -p "$fstab" "$new_fstab"
+  # Mode and owner only: the new fstab gets a new mtime, so tools that watch
+  # it (systemd's NeedDaemonReload) see the change.
+  cp --preserve=mode,ownership "$fstab" "$new_fstab"
   copied=$(sha256sum <"$new_fstab")
   last=$(tail -c 1 "$new_fstab")
   [ -z "$last" ] || printf '\n' >>"$new_fstab"
@@ -144,7 +145,11 @@ else
   # against a writer that does not take this script's lock.
   current=$(sha256sum <"$fstab")
   [ "$current" = "$copied" ] || die "$fstab changed during this run; it is unchanged by this script, run it again"
-  [ -e "$fstab.pre-memba" ] || cp -p "$fstab" "$fstab.pre-memba"
+  if [ ! -e "$fstab.pre-memba" ]; then
+    # Through a temporary name, so a failed copy never leaves a short backup.
+    cp -p "$fstab" "$fstab.pre-memba.tmp"
+    mv "$fstab.pre-memba.tmp" "$fstab.pre-memba"
+  fi
   mv "$new_fstab" "$fstab"
   trap - EXIT
   echo "made: fstab line (backup in $fstab.pre-memba)"

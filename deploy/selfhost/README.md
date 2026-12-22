@@ -72,6 +72,9 @@ Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
    ./setup-volume.sh prod 10G ghcr.io/samouraiworld/memba-backend@sha256:<hex>
    ./setup-volume.sh staging 2G ghcr.io/samouraiworld/memba-backend@sha256:<hex>
    ```
+   The script stops if `findmnt --verify` reports an error anywhere in
+   `/etc/fstab`, old lines included (for example a `UUID=` line of a disk that
+   is gone): fix those first, it never writes an fstab that fails the check.
    Check `df -h /srv/memba/data/prod` and `systemctl cat docker.service`. The
    drop-in applies at the next Docker start; the script never restarts Docker.
 5. Write `/srv/memba/secrets/prod.env` with `umask 077`, from

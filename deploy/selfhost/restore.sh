@@ -166,7 +166,10 @@ case $mode in
     done
     prepare_dir "$dir"
     tmp="$base.restore.tmp.$$"
-    rm -f "$dir/$tmp"*
+    # Exact names only: "$tmp"* would also match the files of a restore whose
+    # PID starts with this one.
+    rm_tmp() { rm -f -- "$dir/$tmp" "$dir/$tmp"[-.]*; }
+    rm_tmp
 
     echo "== generations"
     generations "$dir" /etc/litestream.yml /data/memba.db
@@ -185,7 +188,7 @@ case $mode in
     # since the check above, ln fails and that DB is kept.
     ln -- "$dir/$tmp" "$out" || die "$out appeared during the restore; it was not replaced"
     # The temporary name and the sidecars Litestream leaves next to it.
-    rm -f -- "$dir/$tmp"*
+    rm_tmp
     echo "== db-stats"
     memba "$dir" "$base" db-stats
     ls -ln "$out"
