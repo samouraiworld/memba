@@ -81,7 +81,9 @@ Needs Docker with Compose 2.30 or later (for `env_file` `format: raw`),
    `secrets/prod.env.example`. Raw format: `NAME=value`, no quotes. A name set
    there wins over `env/prod.env`. Never put a `FLY_*` name in it. Each bucket
    key must be scoped to its own bucket: check that the staging key gets
-   `AccessDenied` on the prod bucket before the first staging start.
+   `AccessDenied` on the prod bucket before the first staging start
+   (`restore.sh --list` exits 1 and prints the error when a key cannot read
+   the bucket).
 6. nginx. First check that the host already has an explicit `default_server`
    for ports 80 and 443 (`nginx -T | grep default_server`). Without one, the
    first vhost loaded becomes the catch-all, and `api.memba.club.conf` sorts

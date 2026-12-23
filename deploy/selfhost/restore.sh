@@ -75,6 +75,11 @@ uid=$(docker run --rm --network none --entrypoint id "$image" -u memba)
 gid=$(docker run --rm --network none --entrypoint id "$image" -g memba)
 [[ $uid =~ ^[1-9][0-9]*$ && $gid =~ ^[1-9][0-9]*$ ]] ||
   die "could not read a non-root memba uid/gid from $image"
+# generations() relies on how Litestream 0.3.13 reports a bucket it cannot
+# read. Another version must be checked first, then allowed here.
+litestream_version=$(docker run --rm --network none --entrypoint litestream "$image" version)
+[ "$litestream_version" = v0.3.13 ] ||
+  die "$image has Litestream $litestream_version; restore.sh is checked for v0.3.13 only"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -104,12 +109,21 @@ litestream() { # <dir mounted on /restore> <config in the container> <command> <
 # `litestream generations` needs a file at the DB path. In the container that
 # path is on an empty tmpfs, so an empty placeholder is made there (never
 # over an existing file). Its "lag" column is then meaningless: read "end".
+# Litestream 0.3.13 logs a replica it cannot read (AccessDenied, a wrong
+# endpoint or another S3 error) at level ERROR, by default on stdout next to
+# the table, and still exits 0. So both streams pass through awk, which prints
+# each line as it comes and exits 1 if one is an ERROR log line.
 generations() { # <dir mounted on /restore> <config in the container> <db path in the container>
+  local rc=(0 0)
   # shellcheck disable=SC2016 # $0 and $1 expand in the container shell.
   run --env-file "$work/bucket.env" -v "$1:/restore" \
     ${smoke_config:+-v "$smoke_config:/etc/litestream-smoke.yml:ro"} \
     --tmpfs "/data:size=1m,uid=$uid,gid=$gid,mode=0700" \
-    --entrypoint sh "$image" -c '[ -e "$1" ] || : >"$1"; exec litestream generations -config "$0" "$1"' "$2" "$3"
+    --entrypoint sh "$image" -c '[ -e "$1" ] || : >"$1"; exec litestream generations -config "$0" "$1"' "$2" "$3" 2>&1 |
+    awk '{ print; fflush() } /level=ERROR|"level":"ERROR"/ { bad = 1 } END { exit bad }' ||
+    rc=("${PIPESTATUS[@]}")
+  [ "${rc[0]}" -eq 0 ] || die "litestream generations failed (exit ${rc[0]})"
+  [ "${rc[1]}" -eq 0 ] || die "litestream could not list the generations (error above)"
 }
 
 memba() { # <dir mounted on /restore> <db file name> <memba args...>
