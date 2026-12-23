@@ -170,6 +170,8 @@ case $mode in
     # PID starts with this one.
     rm_tmp() { rm -f -- "$dir/$tmp" "$dir/$tmp"[-.]*; }
     rm_tmp
+    # A failed or interrupted restore leaves no temporary DB behind.
+    trap 'rm_tmp; rm -rf "$work"' EXIT
 
     echo "== generations"
     generations "$dir" /etc/litestream.yml /data/memba.db
@@ -185,8 +187,9 @@ case $mode in
     memba "$dir" "$tmp" integrity-check --require-schema
     rm -f "$dir/$tmp-wal" "$dir/$tmp-shm" "$dir/$tmp-journal"
     # A hard link never replaces an existing file: if a DB appeared at $out
-    # since the check above, ln fails and that DB is kept.
-    ln -- "$dir/$tmp" "$out" || die "$out appeared during the restore; it was not replaced"
+    # since the check above, ln fails and that DB is kept. -T: if $out is now
+    # a directory, fail instead of linking into it.
+    ln -T -- "$dir/$tmp" "$out" || die "$out appeared during the restore; it was not replaced"
     # The temporary name and the sidecars Litestream leaves next to it.
     rm_tmp
     echo "== db-stats"

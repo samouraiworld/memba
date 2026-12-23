@@ -140,16 +140,17 @@ else
   if ! findmnt --verify --tab-file "$new_fstab" >&2; then
     die "findmnt --verify rejects $fstab with the new line (or an older line); $fstab is unchanged"
   fi
-  # Another tool may have edited fstab since the copy: refuse rather than drop
-  # its change. This narrows the window to the rename below; it is no lock
-  # against a writer that does not take this script's lock.
-  current=$(sha256sum <"$fstab")
-  [ "$current" = "$copied" ] || die "$fstab changed during this run; it is unchanged by this script, run it again"
   if [ ! -e "$fstab.pre-memba" ]; then
     # Through a temporary name, so a failed copy never leaves a short backup.
     cp -p "$fstab" "$fstab.pre-memba.tmp"
     mv "$fstab.pre-memba.tmp" "$fstab.pre-memba"
   fi
+  # Another tool may have edited fstab since the copy: refuse rather than drop
+  # its change. Checked after the backup, so only the rename below is left in
+  # the window; it is no lock against a writer that does not take this
+  # script's lock.
+  current=$(sha256sum <"$fstab")
+  [ "$current" = "$copied" ] || die "$fstab changed during this run; it is unchanged by this script, run it again"
   mv "$new_fstab" "$fstab"
   trap - EXIT
   echo "made: fstab line (backup in $fstab.pre-memba)"
