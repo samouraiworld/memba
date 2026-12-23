@@ -322,6 +322,26 @@ func main() {
 		corsOrigins = "http://localhost:5173"
 	}
 
+	// Production refuses to start with an unsafe login configuration (a
+	// missing ED25519_SEED, unsigned logins allowed) and with an unknown
+	// MEMBA_ENV value. Otherwise a no-op outside production. Checked before
+	// the database is opened or migrated, so a startup refused here leaves it
+	// untouched. The operator subcommands above (integrity-check, db-stats,
+	// feed-reset, nft-reset) serve no request, so they stay outside the check.
+	if errs := productionConfigErrors(os.Getenv); len(errs) > 0 {
+		for _, e := range errs {
+			slog.Error("production config error", "detail", e)
+		}
+		os.Exit(1)
+	}
+
+	// W0.6: surface production hygiene config (quest claim review disabled,
+	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op
+	// outside production.
+	for _, w := range productionConfigWarnings(os.Getenv) {
+		slog.Warn("production config warning", "detail", w)
+	}
+
 	// Initialize database
 	database, err := db.Open(dbPath)
 	if err != nil {
@@ -348,23 +368,6 @@ func main() {
 	}
 
 	slog.Info("database initialized", "path", dbPath)
-
-	// Production refuses to start with an unsafe login configuration (a
-	// missing ED25519_SEED, unsigned logins allowed) and with an unknown
-	// MEMBA_ENV value. Otherwise a no-op outside production.
-	if errs := productionConfigErrors(os.Getenv); len(errs) > 0 {
-		for _, e := range errs {
-			slog.Error("production config error", "detail", e)
-		}
-		os.Exit(1)
-	}
-
-	// W0.6: surface production hygiene config (quest claim review disabled,
-	// /metrics disabled) as loud startup warnings — never boot-blocking. No-op
-	// outside production.
-	for _, w := range productionConfigWarnings(os.Getenv) {
-		slog.Warn("production config warning", "detail", w)
-	}
 
 	// Create service
 	svc, err := service.NewMultisigService(database)
