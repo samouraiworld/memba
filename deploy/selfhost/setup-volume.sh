@@ -141,8 +141,14 @@ else
     die "findmnt --verify rejects $fstab with the new line (or an older line); $fstab is unchanged"
   fi
   if [ ! -e "$fstab.pre-memba" ]; then
-    # Through a temporary name, so a failed copy never leaves a short backup.
+    # Through a temporary name, so a failed copy never leaves a short backup,
+    # and kept only if it holds exactly the content checked above: a copy
+    # taken while another tool rewrites fstab is dropped, never kept.
     cp -p "$fstab" "$fstab.pre-memba.tmp"
+    if [ "$(sha256sum <"$fstab.pre-memba.tmp")" != "$copied" ]; then
+      rm -f "$fstab.pre-memba.tmp"
+      die "$fstab changed during this run; it is unchanged by this script, run it again"
+    fi
     mv "$fstab.pre-memba.tmp" "$fstab.pre-memba"
   fi
   # Another tool may have edited fstab since the copy: refuse rather than drop

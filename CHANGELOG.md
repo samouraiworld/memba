@@ -23,8 +23,8 @@ Full changelogs are split by version range for easier navigation:
 ### Self-hosted deployment follow-ups (2026-12-23)
 
 - `deploy/selfhost/env/side-effects-off.env` pins `NFT_INDEXER_DISABLED=1` for staging and the rehearsal boot, so no secret file can turn the NFT indexer on, and its comment no longer calls staging loopback-only (it is public on `api.staging.memba.club`).
-- `restore.sh` removes the temporary DB and its sidecars on any exit, and links the restored DB with `ln -T`, so it fails instead of linking into a directory that appeared at the output path.
-- `setup-volume.sh` writes the `/etc/fstab.pre-memba` backup before its last "fstab unchanged" check, so only the rename is left after that check.
+- `restore.sh` removes the temporary DB and its sidecars when a restore fails or is stopped by a trappable signal, and links the restored DB with `ln -T`, so it fails instead of linking into a directory that appeared at the output path.
+- `setup-volume.sh` writes the `/etc/fstab.pre-memba` backup before its last "fstab unchanged" check, so only the rename is left after that check, and keeps the backup only if it matches the content it checked.
 
 ### Litestream signs for the bucket's region (2026-12-22)
 

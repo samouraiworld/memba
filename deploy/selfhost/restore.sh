@@ -170,8 +170,11 @@ case $mode in
     # PID starts with this one.
     rm_tmp() { rm -f -- "$dir/$tmp" "$dir/$tmp"[-.]*; }
     rm_tmp
-    # A failed or interrupted restore leaves no temporary DB behind.
-    trap 'rm_tmp; rm -rf "$work"' EXIT
+    # A failed restore, or one stopped by a signal bash can trap, removes its
+    # temporary DB. A SIGKILL or a host crash still leaves it: remove
+    # $base.restore.tmp.* by hand then. $work goes first, as rm_tmp failing
+    # here would skip the rest of the trap (set -e).
+    trap 'rm -rf "$work"; rm_tmp || :' EXIT
 
     echo "== generations"
     generations "$dir" /etc/litestream.yml /data/memba.db
