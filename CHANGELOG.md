@@ -41,6 +41,12 @@ Full changelogs are split by version range for easier navigation:
 - `MEMBA_API_HOSTS` (comma list) names the API hosts the IdP issuer must not share, next to the Fly host, CORS origins and login domains. Required in production off Fly once the IdP is on.
 - New read-only `memba db-stats` subcommand: row count per table and the feed cursor as one JSON line, a coarse data fingerprint for restores and host moves (bounded to 60 s).
 
+### Self-hosted backend deployment files (2026-12-21)
+
+- Add `deploy/selfhost/`: a Docker Compose file for the backend (`memba`, plus `memba-staging` and a `memba-rehearsal` boot behind profiles), pinned by image digest, non-root, read-only root filesystem, no capabilities, CPU, memory and PID limits, loopback-only ports, 60 s stop grace for the Litestream final sync.
+- Container values come only from raw env files: committed non-secret values from `fly.toml`, a secret file per environment kept on the host (names in `secrets/*.env.example`), and a file loaded last that turns every chain write and webhook off for staging and rehearsal.
+- Add nginx vhosts for `api.memba.club`, the IdP hosts and the staging API (both client IP headers overwritten, `/metrics` closed), `setup-volume.sh` (size-capped ext4 loop volume that Docker waits for) and `restore.sh` (read-only Litestream restore with integrity check and `db-stats`, generation list, backup smoke test).
+
 ### Backend image built by GitHub Actions; Fly deploy by digest (2026-12-21)
 
 - A merge to `main` touching `backend/` now builds the backend image in GitHub Actions and pushes it to `ghcr.io/samouraiworld/memba-backend` (tags: 7-character and full commit SHA), with the digest in the run summary. It no longer deploys Fly.
