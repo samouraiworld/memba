@@ -20,6 +20,13 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Self-hosted deployment follow-ups (2026-12-23)
+
+- `deploy/selfhost/env/side-effects-off.env` pins `NFT_INDEXER_DISABLED=1` for staging and the rehearsal boot, so no secret file can turn the NFT indexer on, and its comment no longer calls staging loopback-only (it is public on `api.staging.memba.club`).
+- `restore.sh` removes the temporary DB and its sidecars when a restore fails or is stopped by Ctrl-C, SIGTERM or SIGHUP (after stopping its named restore container), and links the restored DB with `ln -T`, so it fails instead of linking into a directory that appeared at the output path.
+- `restore.sh --list`, and the generation list before a restore or in the smoke test, now exit 1 when Litestream cannot read the bucket (AccessDenied, a wrong endpoint or another S3 error). Litestream 0.3.13 only logs that error and exits 0, so a denied key used to look like an empty bucket. The list is still printed line by line as it comes. `restore.sh` refuses an image whose Litestream is not v0.3.13, the version this check was tested against.
+- `setup-volume.sh` writes the `/etc/fstab.pre-memba` backup before its last "fstab unchanged" check, so only the rename is left after that check, and drops a backup it made if that copy or that check finds fstab changed during the run.
+
 ### Litestream signs for the bucket's region (2026-12-22)
 
 - `backend/litestream.yml` sets `region: $AWS_REGION` on the S3 replica. With a custom endpoint and no region, Litestream 0.3.13 signs every request for `us-east-1` and ignores `AWS_REGION`; a store that checks the region (Scaleway `fr-par`) refuses that signature. Fly Tigris keeps working with its `AWS_REGION=auto`. When `AWS_REGION` is unset, Litestream still falls back to `us-east-1`, as before.
