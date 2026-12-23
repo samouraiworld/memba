@@ -378,7 +378,7 @@ Users will be logged out (their auth tokens are in localStorage, but the server'
 
 ```bash
 # 0. Secrets needed (Fly secrets on memba-backend): AWS_ACCESS_KEY_ID,
-#    AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, BUCKET_NAME.
+#    AWS_SECRET_ACCESS_KEY, AWS_ENDPOINT_URL_S3, AWS_REGION, BUCKET_NAME.
 # 1. Inspect what the replica has (generations, snapshot + WAL ages → your RPO):
 fly ssh console -a memba-backend
 litestream generations -config /etc/litestream.yml /data/memba.db
