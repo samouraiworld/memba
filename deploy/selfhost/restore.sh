@@ -88,7 +88,7 @@ done
 
 # A short-lived container with the same isolation as the service.
 run() {
-  docker run "${keep:---rm}" --user "$uid:$gid" --read-only --cap-drop ALL \
+  docker run "${keep:---rm}" ${cname:+--name "$cname"} --user "$uid:$gid" --read-only --cap-drop ALL \
     --security-opt no-new-privileges:true --pids-limit 256 --memory 1g \
     --tmpfs /tmp:size=64m,mode=1777,noexec,nosuid,nodev "$@"
 }
@@ -170,19 +170,20 @@ case $mode in
     # PID starts with this one.
     rm_tmp() { rm -f -- "$dir/$tmp" "$dir/$tmp"[-.]*; }
     rm_tmp
-    # A failed restore, or one stopped with Ctrl-C, removes its temporary DB.
-    # A kill of this script alone (SIGTERM, SIGHUP) leaves the restore
-    # container running, so it may write the file again; a SIGKILL or a host
-    # crash leaves it too. Then stop the container and remove
-    # $base.restore.tmp.* by hand. $work goes first, as rm_tmp failing here
-    # would skip the rest of the trap (set -e).
-    trap 'rm -rf "$work"; rm_tmp || :' EXIT
+    # A failed restore, or one stopped by Ctrl-C, SIGTERM or SIGHUP, stops the
+    # restore container first (so it cannot write the file again), then
+    # removes its temporary DB. Each step is guarded: under set -e a failed
+    # command would skip the rest of the trap. A SIGKILL or a host crash runs
+    # no trap: then run `docker rm -f memba-restore-<pid>` and remove
+    # $base.restore.tmp.* by hand.
+    cname_restore="memba-restore-$$"
+    trap 'docker rm -f "$cname_restore" >/dev/null 2>&1 || :; rm -rf "$work" || :; rm_tmp || :' EXIT
 
     echo "== generations"
     generations "$dir" /etc/litestream.yml /data/memba.db
     echo "== restore into $out"
     start=$(date +%s)
-    litestream "$dir" /etc/litestream.yml restore -o "/restore/$tmp" \
+    cname=$cname_restore litestream "$dir" /etc/litestream.yml restore -o "/restore/$tmp" \
       ${timestamp:+-timestamp "$timestamp"} /data/memba.db
     echo "restore took $(($(date +%s) - start)) s"
     [ -f "$dir/$tmp" ] && [ ! -L "$dir/$tmp" ] || die "restore produced no database"
