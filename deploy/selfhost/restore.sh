@@ -170,10 +170,12 @@ case $mode in
     # PID starts with this one.
     rm_tmp() { rm -f -- "$dir/$tmp" "$dir/$tmp"[-.]*; }
     rm_tmp
-    # A failed restore, or one stopped by a signal bash can trap, removes its
-    # temporary DB. A SIGKILL or a host crash still leaves it: remove
-    # $base.restore.tmp.* by hand then. $work goes first, as rm_tmp failing
-    # here would skip the rest of the trap (set -e).
+    # A failed restore, or one stopped with Ctrl-C, removes its temporary DB.
+    # A kill of this script alone (SIGTERM, SIGHUP) leaves the restore
+    # container running, so it may write the file again; a SIGKILL or a host
+    # crash leaves it too. Then stop the container and remove
+    # $base.restore.tmp.* by hand. $work goes first, as rm_tmp failing here
+    # would skip the rest of the trap (set -e).
     trap 'rm -rf "$work"; rm_tmp || :' EXIT
 
     echo "== generations"
