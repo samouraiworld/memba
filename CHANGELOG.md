@@ -27,6 +27,11 @@ Full changelogs are split by version range for easier navigation:
 - `restore.sh --list`, and the generation list before a restore or in the smoke test, now exit 1 when Litestream cannot read the bucket (AccessDenied, a wrong endpoint or another S3 error). Litestream 0.3.13 only logs that error and exits 0, so a denied key used to look like an empty bucket. The list is still printed line by line as it comes. `restore.sh` refuses an image whose Litestream is not v0.3.13, the version this check was tested against.
 - `setup-volume.sh` writes the `/etc/fstab.pre-memba` backup before its last "fstab unchanged" check, so only the rename is left after that check, and drops a backup it made if that copy or that check finds fstab changed during the run.
 
+### Multisig members can sign contract calls again (2026-12-24)
+
+- The transaction page reads the canonical `/vm.m_call` message that Memba itself stores for a multisig contract call. It was treated as an unknown type, so Sign, Broadcast and the pasted-signature form stayed disabled for every contract call; transfers were not affected. The page and the review card now show the package, function, each argument, coins sent and the storage deposit cap. The signed payload is unchanged.
+- The tests now use the payload `buildCanonicalProposePayload` produces instead of a shape no proposal is stored in. Any other type, `/vm.m_run` included, stays unsignable.
+
 ### Litestream signs for the bucket's region (2026-12-22)
 
 - `backend/litestream.yml` sets `region: $AWS_REGION` on the S3 replica. With a custom endpoint and no region, Litestream 0.3.13 signs every request for `us-east-1` and ignores `AWS_REGION`; a store that checks the region (Scaleway `fr-par`) refuses that signature. Fly Tigris keeps working with its `AWS_REGION=auto`. When `AWS_REGION` is unset, Litestream still falls back to `us-east-1`, as before.
