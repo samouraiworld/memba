@@ -31,6 +31,10 @@ Full changelogs are split by version range for easier navigation:
 
 - `backend/litestream.yml` sets `region: $AWS_REGION` on the S3 replica. With a custom endpoint and no region, Litestream 0.3.13 signs every request for `us-east-1` and ignores `AWS_REGION`; a store that checks the region (Scaleway `fr-par`) refuses that signature. Fly Tigris keeps working with its `AWS_REGION=auto`. When `AWS_REGION` is unset, Litestream still falls back to `us-east-1`, as before.
 
+### Validator block signatures load again (2026-12-24)
+
+- The Validators app reads a block's hash from `block_meta.block_id.hash`, where the node returns it. It looked for a top-level `block_id` that `/block` does not send, so every block was discarded: the app always said signatures could not be read, and fetched the whole window again on each poll. The signer cache now works as designed.
+
 ### Frontend security floor (parse5) and dependency updates (2026-12-22)
 
 - Added `"parse5": ">=8.1.1 <9"` to `frontend/package.json` `overrides` (resolving `jsdom` -> `parse5@8.1.1`) to clear high advisory `GHSA-wp8c-jm64-5g84` in the dev/test tree and unblock CI `audit:ci:dev`, and switched the 24,001-node fixture in `commentAnchor.test.ts` from `innerHTML` to DOM `appendChild` to avoid a quadratic jsdom/`parse5@8.1.1` parse slowdown.
