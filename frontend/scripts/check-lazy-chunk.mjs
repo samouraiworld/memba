@@ -47,12 +47,13 @@ const GATES = {
   safe: { chunk: "vendor-safe-", flag: "VITE_ENABLE_EVM", markers: ["api.safe.global", "safeSingletonL2Version", "/api/safe-tx/"] },
   // Private notes: the lazy chunk of lib/notes/privateNotes.ts (it carries @noble/post-quantum, no vendor
   // chunk of its own), the wallet unlock text (lib/notes/crypto/signer.ts), the key setup calls
-  // (lib/notes/identity/chain.ts) and an ML-KEM error of @noble/post-quantum. Every marker must be found
+  // (lib/notes/identity/chain.ts), the key derivation label (lib/notes/crypto/identity.ts) and the algorithm
+  // name in @noble/post-quantum's errors (not an internal function name: a release renames those). Every marker must be found
   // in a build with the flag on, so a marker that stops matching fails the positive control.
   "notes-private": {
     chunk: "privateNotes-",
     flag: "VITE_ENABLE_NOTES_ENCRYPTED",
-    markers: ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "sampleCBD"],
+    markers: ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "xwing-draft10", "ML-KEM."],
     expectMarkers: true,
   },
 }

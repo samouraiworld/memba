@@ -36,6 +36,10 @@ Full changelogs are split by version range for easier navigation:
 - Added `"parse5": ">=8.1.1 <9"` to `frontend/package.json` `overrides` (resolving `jsdom` -> `parse5@8.1.1`) to clear high advisory `GHSA-wp8c-jm64-5g84` in the dev/test tree and unblock CI `audit:ci:dev`, and switched the 24,001-node fixture in `commentAnchor.test.ts` from `innerHTML` to DOM `appendChild` to avoid a quadratic jsdom/`parse5@8.1.1` parse slowdown.
 - Batched frontend dependency updates: `@tanstack/react-query` (`5.108.9`), `@tanstack/react-query-persist-client` (`5.108.9`), `@tanstack/query-sync-storage-persister` (`5.108.9`), `@sentry/react` (`10.78.2`), `typescript-eslint` (`8.77.0`), `@playwright/test` (`1.66.1`), `@types/react` (`19.3.4`), and `fast-check` (`4.11.1`).
 
+### Private Notes bundle gate survives library updates (2026-12-24)
+
+- The gate looked for `sampleCBD`, an internal function name of `@noble/post-quantum` that 0.8.0 removed, so the dependency update failed CI while the bundle was correct. It now looks for Memba's own key derivation label and the `ML-KEM.` prefix of the library's errors. Checked on real flag-off and flag-on builds with 0.7.1 and 0.8.0.
+
 ### Frontend accepts the new API host api.memba.club (2026-12-21)
 
 - Both CSP `connect-src` lists (`netlify.toml` and `frontend/index.html`) allow `https://api.memba.club` next to `https://memba-backend.fly.dev`. The Fly host stays until it is retired, so the CSP never blocks the switch to the new host or a rollback to Fly. Production still calls the Fly host: the Netlify site sets `VITE_API_URL` for every deploy context, and a build without it keeps the Fly fallback.
