@@ -360,6 +360,10 @@ describe("Usage page: realm drawer", () => {
         // releasing it would move the focus back into this window and raise it.
         rerender(tree("/usage?realm=gno.land/r/demo/boards", false))
         expect(focusTrap.mock.lastCall?.[1]).toBe(true)
+        // ...but does not give the focus back on unmount while in the background.
+        expect(focusTrap.mock.lastCall?.[2]).toEqual({ restoreFocus: false })
+        rerender(tree("/usage?realm=gno.land/r/demo/boards", true))
+        expect(focusTrap.mock.lastCall?.[2]).toEqual({ restoreFocus: true })
     })
 
     it("stays open on the new realm when the route changes during the close animation", async () => {

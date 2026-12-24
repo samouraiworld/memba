@@ -44,9 +44,9 @@ afterAll(() => {
     }
 })
 
-function Trapped({ active = true, withHidden = false }: { active?: boolean; withHidden?: boolean }) {
+function Trapped({ active = true, withHidden = false, restoreFocus }: { active?: boolean; withHidden?: boolean; restoreFocus?: boolean }) {
     const ref = useRef<HTMLDivElement>(null)
-    useFocusTrap(ref, active)
+    useFocusTrap(ref, active, restoreFocus === undefined ? undefined : { restoreFocus })
     return (
         <div ref={ref} data-testid="trap">
             <button>first</button>
@@ -126,6 +126,46 @@ describe("useFocusTrap", () => {
         const { unmount } = render(<Trapped />)
         expect(document.activeElement).not.toBe(outside)
 
+        unmount()
+        expect(document.activeElement).toBe(outside)
+        outside.remove()
+    })
+
+    it("does not restore focus when restoreFocus turned false before the trap ended", () => {
+        const outside = document.createElement("button")
+        document.body.appendChild(outside)
+        outside.focus()
+
+        // A Memba OS window that went to the background during a drawer's
+        // close animation: focusing outside would raise that window again.
+        const { rerender, unmount } = render(<Trapped restoreFocus />)
+        rerender(<Trapped restoreFocus={false} />)
+        expect(document.activeElement).not.toBe(outside)
+        unmount()
+        expect(document.activeElement).not.toBe(outside)
+        outside.remove()
+    })
+
+    it("reads restoreFocus from the render that ends the trap", () => {
+        const outside = document.createElement("button")
+        document.body.appendChild(outside)
+        outside.focus()
+
+        const { rerender, unmount } = render(<Trapped restoreFocus />)
+        rerender(<Trapped active={false} restoreFocus={false} />)
+        expect(document.activeElement).not.toBe(outside)
+        unmount()
+        outside.remove()
+    })
+
+    it("restores focus when restoreFocus is true again when the trap ends", () => {
+        const outside = document.createElement("button")
+        document.body.appendChild(outside)
+        outside.focus()
+
+        const { rerender, unmount } = render(<Trapped restoreFocus />)
+        rerender(<Trapped restoreFocus={false} />)
+        rerender(<Trapped restoreFocus />)
         unmount()
         expect(document.activeElement).toBe(outside)
         outside.remove()
