@@ -140,15 +140,29 @@ else
   if ! findmnt --verify --tab-file "$new_fstab" >&2; then
     die "findmnt --verify rejects $fstab with the new line (or an older line); $fstab is unchanged"
   fi
-  # Another tool may have edited fstab since the copy: refuse rather than drop
-  # its change. This narrows the window to the rename below; it is no lock
-  # against a writer that does not take this script's lock.
-  current=$(sha256sum <"$fstab")
-  [ "$current" = "$copied" ] || die "$fstab changed during this run; it is unchanged by this script, run it again"
+  made_backup=false
   if [ ! -e "$fstab.pre-memba" ]; then
-    # Through a temporary name, so a failed copy never leaves a short backup.
+    # Through a temporary name, so a failed copy never leaves a short backup,
+    # and kept only if it holds exactly the content checked above: a copy
+    # taken while another tool rewrites fstab is dropped, never kept.
     cp -p "$fstab" "$fstab.pre-memba.tmp"
+    if [ "$(sha256sum <"$fstab.pre-memba.tmp")" != "$copied" ]; then
+      rm -f "$fstab.pre-memba.tmp"
+      die "$fstab changed during this run; it is unchanged by this script, run it again"
+    fi
     mv "$fstab.pre-memba.tmp" "$fstab.pre-memba"
+    made_backup=true
+  fi
+  # Another tool may have edited fstab since the copy: refuse rather than drop
+  # its change. Checked after the backup, so only the rename below is left in
+  # the window; it is no lock against a writer that does not take this
+  # script's lock.
+  current=$(sha256sum <"$fstab")
+  if [ "$current" != "$copied" ]; then
+    # A backup made by this run lacks the other tool's change: drop it, so
+    # the next run backs up the current fstab instead.
+    [ "$made_backup" != true ] || rm -f "$fstab.pre-memba"
+    die "$fstab changed during this run; it is unchanged by this script, run it again"
   fi
   mv "$new_fstab" "$fstab"
   trap - EXIT
