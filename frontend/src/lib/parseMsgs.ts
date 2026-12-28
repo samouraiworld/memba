@@ -36,7 +36,8 @@ export interface ParsedFee {
 
 /**
  * Parse msgs_json string into structured display data.
- * Supports: bank/MsgSend, vm/MsgCall, vm/MsgAddPackage.
+ * Supports bank/MsgSend, vm/MsgCall and vm/MsgAddPackage, in the Amino ({type,value}) and the
+ * canonical ({"@type":"/vm.m_call",...}) spelling multisig proposals are stored in.
  * Unknown types fall back to raw JSON display.
  */
 export function parseMsgs(msgsJson: string, opts?: ParseMsgsOpts): ParsedMsg[] {
@@ -72,7 +73,7 @@ function parseSingleMsg(msg: Record<string, unknown>, truncate: (addr: string) =
     }
 
     // ── vm/MsgCall ────────────────────────────────────────────
-    if (type.includes("MsgCall") || type.includes("vm/m_call")) {
+    if (isCall(type)) {
         const pkg = (value.pkg_path as string) || (value.pkgPath as string) || "—"
         const func = (value.func as string) || "—"
         const args = ((value.args as unknown[]) || []).map(String)
@@ -114,6 +115,11 @@ function parseSingleMsg(msg: Record<string, unknown>, truncate: (addr: string) =
     }
 }
 
+/** Contract call types: `/vm.m_call` (stored by multisig proposals and sent by the app), `vm/m_call`, `vm/MsgCall`. */
+function isCall(type: string): boolean {
+    return type.includes("MsgCall") || /(^|[/.])m_call$/.test(type)
+}
+
 /** Deploy message types: `/vm.m_addpkg` (sent by the app), `vm/m_addpkg`, `vm/MsgAddPackage`. */
 function isAddPackage(type: string): boolean {
     return type.includes("MsgAddPackage") || /(^|[/.])m_addpkg$/.test(type)
@@ -138,7 +144,7 @@ export function deployEffect(msg: { type?: unknown; value?: unknown }): { path: 
 
 /** Storage deposit cap of a contract call ("1.61 GNOT"), or null when the call sets none or it cannot be read. */
 export function callDepositCap(msg: { type?: unknown; value?: unknown }): string | null {
-    if (typeof msg.type !== "string" || !(msg.type.includes("MsgCall") || msg.type.includes("m_call"))) return null
+    if (typeof msg.type !== "string" || !isCall(msg.type)) return null
     const cap = (msg.value as Record<string, unknown> | undefined)?.max_deposit
     if (cap == null || cap === "") return null
     try {
