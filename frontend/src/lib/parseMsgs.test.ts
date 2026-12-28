@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { buildCanonicalProposePayload } from './multisigTx'
 import { parseMsgs, parseFee, deployEffect } from './parseMsgs'
 
 describe('parseMsgs', () => {
@@ -46,6 +47,38 @@ describe('parseMsgs', () => {
     })
 
     // Legacy stored shape (vm/MsgAddPackage with a deposit key) still reads.
+    it('parses the canonical /vm.m_call a multisig proposal stores', () => {
+        const { msgsJson } = buildCanonicalProposePayload([{
+            type: 'vm/MsgCall',
+            value: { caller: 'g1multisig', send: '2500000ugnot', max_deposit: '1610000ugnot', pkg_path: 'gno.land/r/demo/bank', func: 'Pay', args: ['1, 2', 'bob'] },
+        }], true)
+        expect(JSON.parse(msgsJson)[0]['@type']).toBe('/vm.m_call')
+
+        const [msg] = parseMsgs(msgsJson, { full: true })
+        expect(msg.type).toBe('Contract Call')
+        expect(msg.label).toBe('Call Pay')
+        expect(msg.reviewError).toBeUndefined()
+        expect(msg.fields).toEqual([
+            { key: 'Package', value: 'gno.land/r/demo/bank', identifier: true },
+            { key: 'Function', value: 'Pay', accent: true },
+            { key: 'Arguments', value: '1, 2, bob', args: ['1, 2', 'bob'] },
+            { key: 'Send', value: '2.5 GNOT', accent: true },
+            { key: 'Storage deposit cap', value: '1.61 GNOT', accent: true },
+        ])
+    })
+
+    it('parses a canonical call without arguments, stored as args: null', () => {
+        const { msgsJson } = buildCanonicalProposePayload([{ type: 'vm/MsgCall', value: { caller: 'g1multisig', pkg_path: 'gno.land/r/demo/bank', func: 'Pause' } }], true)
+        const [msg] = parseMsgs(msgsJson, { full: true })
+        expect(msg.label).toBe('Call Pause')
+        expect(msg.fields.map(f => [f.key, f.value])).toEqual([['Package', 'gno.land/r/demo/bank'], ['Function', 'Pause'], ['Send', '0']])
+    })
+
+    it.each(['/vm.m_run', '/vm.m_callback', '/evil.xm_call'])('keeps %s as a raw message, never as a contract call', (type) => {
+        const [msg] = parseMsgs(JSON.stringify([{ '@type': type, pkg_path: 'gno.land/r/demo/bank', func: 'Pay' }]), { full: true })
+        expect(msg.fields.map(f => f.key)).toEqual(['Raw'])
+    })
+
     it('parses MsgAddPackage with path and deposit', () => {
         const json = JSON.stringify([{
             type: 'vm/MsgAddPackage',
