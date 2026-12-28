@@ -8,7 +8,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/cosmos/cosmos-sdk v0.55.2
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
-	github.com/gnolang/gno v1.9.0
+	github.com/gnolang/gno v1.10.0
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/google/uuid v1.6.0
 	github.com/pkg/errors v0.9.1
