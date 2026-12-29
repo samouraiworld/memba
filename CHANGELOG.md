@@ -20,6 +20,10 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Gno v1.10.0 (2026-12-29)
+
+- The backend SDK, Docker image’s `gnokey` and both template CI lanes now use Gno `v1.10.0` (`0b32dcfaf7`), the same commit as Onyx’s `v1.10.0-rc.1`.
+
 ### Self-hosted deployment follow-ups (2026-12-23)
 
 - `deploy/selfhost/env/side-effects-off.env` pins `NFT_INDEXER_DISABLED=1` for staging and the rehearsal boot, so no secret file can turn the NFT indexer on, and its comment no longer calls staging loopback-only (it is public on `api.staging.memba.club`).

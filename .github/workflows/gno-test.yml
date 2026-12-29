@@ -86,10 +86,10 @@ env:
   # GNO_PIN is the gnoland-1 (mainnet) pin. It is parsed by
   # frontend/src/test/gnoToolchain.ts (`declaredGnoPin`) so the drift message
   # can quote the real SHA. Keep it a plain hex literal.
-  # gnoland-1 upgraded to v1.9.0 at block 2300803.
-  GNO_PIN: fc88fda087bf7cc548bf725bde006feff7643ce9
-  # onyx-1 upgraded to v1.9.0 at block 1861503.
-  GNO_PIN_ONYX: fc88fda087bf7cc548bf725bde006feff7643ce9
+  # gnoland-1 resumed on v1.10.0 after the halt at block 2546700 on 2026-12-26.
+  GNO_PIN: 0b32dcfaf72d7bd000599e5d4461e1c4c082ccde
+  # onyx-1 runs v1.10.0-rc.1, cut from the same commit as v1.10.0.
+  GNO_PIN_ONYX: 0b32dcfaf72d7bd000599e5d4461e1c4c082ccde
 
 jobs:
   gno-test:
