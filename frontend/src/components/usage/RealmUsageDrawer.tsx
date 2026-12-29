@@ -81,7 +81,10 @@ export function RealmUsageDrawer({ path, period, onClose, shorterPeriod }: Realm
     // the focus back into this window, which raises it too.
     const [trapFocus, setTrapFocus] = useState(false)
     if (!trapFocus && target !== null && windowActive) setTrapFocus(true)
-    useFocusTrap(panelRef, trapFocus)
+    // For the same reason, the focus goes back to the opener only if this
+    // window is still active when the drawer unmounts (after the close
+    // animation, by which time the user may have switched windows).
+    useFocusTrap(panelRef, trapFocus, { restoreFocus: windowActive })
 
     const handleClose = useCallback(() => {
         setClosing(true)

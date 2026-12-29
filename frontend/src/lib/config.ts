@@ -58,9 +58,18 @@ export const GITHUB_OAUTH_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID || "
  * both hosts stay in the CSP connect-src lists until then so the CSP never
  * blocks the switch or a rollback. The feed-og edge function uses the same
  * default. */
-export const API_BASE_URL =
-    import.meta.env.VITE_API_URL ||
-    (import.meta.env.PROD ? "https://memba-backend.fly.dev" : "")
+export const API_BASE_URL = resolveApiBaseUrl(
+    import.meta.env.VITE_API_URL,
+    import.meta.env.PROD ? "https://memba-backend.fly.dev" : "",
+)
+
+/** API_BASE_URL for a VITE_API_URL value, or fallback when it is unset or
+ *  empty. Surrounding spaces and trailing slashes are dropped, as
+ *  resolveFeedOgBackend does, so `${API_BASE_URL}/path` never holds a double
+ *  slash. */
+export function resolveApiBaseUrl(value: string | undefined, fallback: string): string {
+    return value?.trim().replace(/\/+$/, "") || fallback
+}
 
 // ── 3. Gno Networks ──────────────────────────────────────────
 
