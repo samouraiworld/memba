@@ -55,4 +55,16 @@ describe('Private Notes Rollup graph', () => {
     expect(() => assertNotesBundleGraph({}, { ...on, VITE_ENABLE_NOTES: 'false' })).not.toThrow()
     expect(() => assertNotesBundleGraph({}, { ...on, VITE_MEMBA_OS: 'false' })).not.toThrow()
   })
+
+  it('allows ox nested @noble/post-quantum only inside vendor-evm when EVM is enabled', () => {
+    const oxPq = '/repo/node_modules/ox/node_modules/@noble/post-quantum/ml-dsa.js'
+    const evm = 'assets/vendor-evm-def.js'
+    expect(() => assertNotesBundleGraph({ [evm]: chunk(evm, [oxPq]) }, { VITE_ENABLE_EVM: 'true' })).not.toThrow()
+    expect(() => assertNotesBundleGraph({ [evm]: chunk(evm, [oxPq]) }, { VITE_ENABLE_EVM: 'false' }))
+      .toThrow(/VITE_ENABLE_NOTES_ENCRYPTED is off/)
+    expect(() => assertNotesBundleGraph({ [entry]: chunk(entry, [oxPq], true) }, { VITE_ENABLE_EVM: 'true' }))
+      .toThrow(/VITE_ENABLE_NOTES_ENCRYPTED is off/)
+    expect(() => assertNotesBundleGraph({ [evm]: chunk(evm, [ids[0]]) }, { VITE_ENABLE_EVM: 'true' }))
+      .toThrow(/VITE_ENABLE_NOTES_ENCRYPTED is off/)
+  })
 })

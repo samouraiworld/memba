@@ -6,12 +6,15 @@ type Chunk = Pick<Rollup.OutputChunk, 'type' | 'fileName' | 'isEntry' | 'imports
 type Bundle = Record<string, Chunk | { type: 'asset' }>
 
 const privateChunk = /(?:^|\/)privateNotes-[^/]+\.js$/
+const evmChunk = /(?:^|\/)vendor-evm-[^/]+\.js$/
 const postQuantum = /(?:^|\/)@noble\/post-quantum(?:\/|$)/
+const oxPostQuantum = /(?:^|\/)node_modules\/ox\/node_modules\/@noble\/post-quantum(?:\/|$)/
 const privateSource = /(?:^|\/)src\/lib\/notes\/(?:privateNotes(?:\.[cm]?[jt]sx?)?$|crypto\/)/
 
 /** Check actual module ownership before Rollup discards it. The CLI separately checks HTML and Workbox. */
 export function assertNotesBundleGraph(bundle: Bundle, env: Record<string, unknown>) {
   const enabled = env.VITE_ENABLE_NOTES_ENCRYPTED === 'true'
+  const evmEnabled = env.VITE_ENABLE_EVM === 'true'
   const entries = new Set<string>()
   let hasPostQuantum = false
   for (const chunk of Object.values(bundle)) {
@@ -19,6 +22,9 @@ export function assertNotesBundleGraph(bundle: Bundle, env: Record<string, unkno
     if (chunk.isEntry) entries.add(chunk.fileName)
     for (const id of Object.keys(chunk.modules)) {
       const path = id.replaceAll('\\', '/').split('?')[0]
+      // viem -> ox@0.16+ nests its own @noble/post-quantum copy inside the lazy
+      // vendor-evm chunk when EVM is enabled; it is not Memba Private Notes.
+      if (evmEnabled && evmChunk.test(chunk.fileName) && oxPostQuantum.test(path)) continue
       const vendor = postQuantum.test(path)
       if (!vendor && !privateSource.test(path)) continue
       if (!enabled) {

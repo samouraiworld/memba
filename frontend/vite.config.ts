@@ -146,7 +146,8 @@ function sitemapPlugin(mode: string): PluginOption {
       blogDir = resolve(config.root, 'content/blog')
     },
     apply: 'build',
-    closeBundle() {
+    closeBundle(error?: Error) {
+      if (error) return
       const lastmod = new Date().toISOString().slice(0, 10)
       mkdirSync(outDir, { recursive: true })
       // W6.4: blog articles from content/blog feed BOTH the RSS feed and the
