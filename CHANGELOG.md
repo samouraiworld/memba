@@ -20,6 +20,9 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Gno v1.10.0 (2026-12-29)
+
+- The backend SDK, Docker image’s `gnokey` and both template CI lanes now use Gno `v1.10.0` (`0b32dcfaf7`), the same commit as Onyx’s `v1.10.0-rc.1`.
 ### Review follow-ups: startup order, focus restore, API URL, IdP test (2026-12-23)
 
 - The backend runs its production configuration checks before it opens or migrates the database: a startup they refuse (for example `MEMBA_ENV=production` without `ED25519_SEED`) no longer creates or migrates the database file.

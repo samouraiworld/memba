@@ -4,7 +4,7 @@ This file is the single place that says what is live, what is pending and what i
 README, ROADMAP and the dated plans are background; when they disagree with this file, this file wins.
 Update it in the same PR as any change to what runs in production, a feature flag, a deployed realm or a decision below.
 
-**Last verified: 2026-12-15** (against git, GitHub, `build-info.json`, the backend `/health` endpoint, Fly status, and live `gnoland-1` / `onyx-1` RPCs).
+**Production deployments last verified on 2026-12-15** against git, GitHub, `build-info.json`, the backend `/health` endpoint and Fly status. The 2026-12-29 checks covered only the Gno repository pins and live network heights.
 
 ## What runs in production
 
@@ -13,15 +13,16 @@ Update it in the same PR as any change to what runs in production, a feature fla
 | Source (`main`) | `9c007ec66` | `git log -1 origin/main` |
 | Frontend ([memba.club](https://memba.club)) | `9c007ec66` | `https://memba.club/build-info.json` → `commit` |
 | Backend (Fly `cdg`, `v353`) | `3d94f58`, Go 1.26.12 | `GET https://memba-backend.fly.dev/health` → `version`, `go_version` |
-| gno SDK & `gnokey` | gnolang/gno `v1.9.0` (`fc88fda087`), resumed on `onyx-1` (halt `1861500`, verified block `1861503`) and `gnoland-1` (halt `2300800`, verified block `2300803`) | `backend/go.mod`, `backend/Dockerfile`, `.github/workflows/gno-test.yml` |
+| gno SDK & `gnokey` | Repository pin `v1.10.0` (`0b32dcfaf72d7bd000599e5d4461e1c4c082ccde`) for the backend, Docker image and both template CI lanes. Deployment unverified. | `backend/go.mod`, `backend/Dockerfile`, `.github/workflows/gno-test.yml` |
 | Latest release tag | `v7.8.0` (2026-10-08; next tag pending founder sign-off) | `git tag --sort=-creatordate` |
 
 Frontend merges deploy through Netlify; backend merges build the image (GHCR) through `.github/workflows/deploy-backend.yml`, and Fly deploys only when that workflow is run by hand with the image digest.
 
 ## Networks
 
-- **gno.land mainnet (`gnoland-1`)** — the default network, halted at `2300800` and resumed on `v1.9.0` (verified at block `2300803`) on 2026-12-15 (`crypto/bls12381` active). Reads go to `rpc.gno.land` first and fail over to the Samourai node (`rpc.mainnet.samourai.live`) when a node is down, behind, or refuses a query (#1690).
-- **Onyx (`onyx-1`)** — testnet halted at `1861500` and resumed on `v1.9.0-rc.2` / `v1.9.0` (`fc88fda087`, verified at block `1861503`) on 2026-12-14, used for rehearsals and features not on mainnet yet (private notes).
+- **gno.land mainnet (`gnoland-1`)** — the default network resumed on `v1.10.0` after the halt at block `2546700` on 2026-12-26. `crypto/bls12381` remains active. Reads go to `rpc.gno.land` first and fail over to the Samourai node (`rpc.mainnet.samourai.live`) when a node is down, behind, or refuses a query (#1690).
+- **Onyx (`onyx-1`)** — the testnet runs `v1.10.0-rc.1`, built from the same commit as `v1.10.0`. It hosts rehearsals and features such as private notes before mainnet rollout.
+- **Live RPC checks on 2026-12-29** — mainnet reached `2625708+` (`rpc.gno.land/status` returned `2626805`) and `rpc.onyx.testnets.gno.land/status` returned `2207582` for Onyx.
 - Older testnets (test12, test13, topaz, sapphire, pearl) are retired.
 
 ## Backup & recovery posture
@@ -45,12 +46,12 @@ The production build fails if any of these resolves to `"true"` (`frontend/src/l
 
 `realm-versions.json` lists the mainnet realms and their versions. It was last verified on 2026-09-23; realms deployed since then (`memba_gov`, `validator_scores`) still need their entries re-checked against the chain.
 
-## Upstream changes tracked (v1.9.0)
+## Upstream changes tracked (v1.10.0)
 
 | Change | Mainnet status | Memba status |
 |---|---|---|
-| Canonical tx encoding & exact-K multisig signatures (gnolang/gno#6406, #6399) | Live on `gnoland-1` (`v1.9.0`, halt `2300800`, verified `2300803`) | Backend multisig, `gnokey@v1.9.0` (#1713), and deployment scripts aligned. |
-| `auth:p:frozen_addrs` errors (#6520), multisig cap #6602 vs 7-key product cap, `#6208` builtin/cur guard | Live on `gnoland-1` (`v1.9.0`) | Shipped in #1713 (`agentTemplate.ts`) and #1712 (`errorMessages.ts`, `identity_test.go`, `v190Compat.test.ts`). |
+| Canonical tx encoding & exact-K multisig signatures (gnolang/gno#6406, #6399) | Live on `gnoland-1` | Backend multisig and deployment scripts aligned in #1713. The SDK and `gnokey` now target `v1.10.0`. |
+| `auth:p:frozen_addrs` errors (#6520), multisig cap #6602 vs 7-key product cap, `#6208` builtin/cur guard | Live on `gnoland-1` | Shipped in #1713 (`agentTemplate.ts`) and #1712 (`errorMessages.ts`, `identity_test.go`, `v190Compat.test.ts`). |
 | Nodes refusing code-running queries (`rpc.allow_code_execution`, gnolang/gno#6413) & stale RPCs | Per node operator | Reads fail over to the live node (#1674, #1690). |
 
 ## Work in progress
@@ -66,7 +67,8 @@ The production build fails if any of these resolves to `"true"` (`frontend/src/l
 
 | Date | Decision |
 |---|---|
-| 2026-12-15 | **Gno `v1.9.0` cutover complete**: both `onyx-1` (halt `1861500`, verified `1861503`) and `gnoland-1` (halt `2300800`, verified `2300803`) run `fc88fda087`; Memba backend, `gnokey`, and CI template gates are pinned to `v1.9.0` (#1713, #1712). |
+| 2026-12-29 | **Align the SDK, Docker `gnokey` and both template CI lanes on Gno `v1.10.0`** (`0b32dcfaf7`). Mainnet and Onyx share the same commit. This supersedes the SDK-only bump in #1738. |
+| 2026-12-15 | **Gno `v1.9.0` cutover**. Both `onyx-1` (halt `1861500`, verified `1861503`) and `gnoland-1` (halt `2300800`, verified `2300803`) resumed on `fc88fda087`. Memba aligned the backend, `gnokey` and CI template gates with that release (#1713, #1712). |
 | 2026-12-15 | **Managed Validator route separation**: `/os/validators` stays dedicated to active validator monitoring; VaaS deployment lives at `/os/validators/deploy` (#1714). |
 | 2026-12-14 | **Fly.io → Scaleway `fr-par` migration planned** (RFC M5-a): single-writer SQLite + Litestream on Scaleway Object Storage when scheduled post-Wave 1. |
 | 2026-11-13 | **EVM frozen.** Code stays behind `VITE_ENABLE_EVM`; PRs #1517, #1518 and #1529 are parked as drafts until a review in March 2027. The daily EVM contracts check is removed (#1672). |
