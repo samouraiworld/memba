@@ -20,6 +20,11 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Validator signing history and private Notes bundle checks (2026-12-29)
+
+- Validator polls discard late responses from a previous fork, refresh the window across missing tip hashes and retry a tip that disagrees with `/status`. Profiles show 0% when a validator missed every sampled block and omit the sign rate when the sample is unavailable.
+- Vite checks Rollup module IDs to keep private Notes and `@noble/post-quantum` out of public builds and confined to the lazy private chunk in encrypted builds. The check no longer depends on library error text.
+
 ### Self-hosted deployment follow-ups (2026-12-23)
 
 - `deploy/selfhost/env/side-effects-off.env` pins `NFT_INDEXER_DISABLED=1` for staging and the rehearsal boot, so no secret file can turn the NFT indexer on, and its comment no longer calls staging loopback-only (it is public on `api.staging.memba.club`).

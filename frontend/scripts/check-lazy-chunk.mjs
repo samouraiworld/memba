@@ -45,15 +45,12 @@ const GATES = {
   // The Safe{Core} SDK's own strings (api-kit's default host, protocol-kit's contract keys) and
   // Memba's Transaction Service proxy route (lib/chain/evm/safe/sdk.ts).
   safe: { chunk: "vendor-safe-", flag: "VITE_ENABLE_EVM", markers: ["api.safe.global", "safeSingletonL2Version", "/api/safe-tx/"] },
-  // Private notes: the lazy chunk of lib/notes/privateNotes.ts (it carries @noble/post-quantum, no vendor
-  // chunk of its own), the wallet unlock text (lib/notes/crypto/signer.ts), the key setup calls
-  // (lib/notes/identity/chain.ts), the key derivation label (lib/notes/crypto/identity.ts) and the algorithm
-  // name in @noble/post-quantum's errors (not an internal function name: a release renames those). Every marker must be found
-  // in a build with the flag on, so a marker that stops matching fails the positive control.
+  // Private Notes: check Memba's own unlock text, key setup calls and key derivation label.
+  // Vite checks @noble/post-quantum by module ID in notesBundleGraphGate.ts, independent of library strings.
   "notes-private": {
     chunk: "privateNotes-",
     flag: "VITE_ENABLE_NOTES_ENCRYPTED",
-    markers: ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "xwing-draft10", "ML-KEM."],
+    markers: ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "xwing-draft10"],
     expectMarkers: true,
   },
 }

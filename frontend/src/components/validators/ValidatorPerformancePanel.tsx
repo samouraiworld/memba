@@ -110,7 +110,9 @@ export function ValidatorPerformancePanel({
                 return { validator: null, stats: networkStats, heatmap: [] as BlockSample[] }
             }
             const sigKey = found.gnoAddr?.toLowerCase() || found.address?.toLowerCase() || ""
-            const withSigs = { ...found, lastBlockSignatures: sigMap.get(sigKey) ?? [] }
+            // Nil precommits carry no address. Only a sampled window proves an absent signer missed it all.
+            const windowLength = sigMap.values().next().value?.length ?? 0
+            const withSigs = { ...found, lastBlockSignatures: sigMap.get(sigKey) ?? new Array<boolean>(windowLength).fill(false) }
             const healthMeta = computeHealthStatus(withSigs)
             const height = networkStats.blockHeight
             const heatmap = height > 1 ? await fetchBlockHeatmap(rpcUrl, height, 100, signal, 10, snapshot) : []

@@ -8,6 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { sentryVitePlugin } from '@sentry/vite-plugin'
 import { readFileSync, writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { assertNotesChainContext, assertSafeFlags, assertSecureApiUrls, shouldEnforceFlagGate } from './src/lib/safeFlags'
+import { assertNotesBundleGraph } from './scripts/notesBundleGraphGate'
 import { assertOsFlagAllowed } from './src/os/osBuildGate'
 import { localNetworkEnabled, withLocalRpcInCsp } from './src/lib/localNetwork'
 import { osIdentityAllowed, osSiteHtml, osManifest, OS_BRAND_FILES, OS_BRAND_PATH, OS_ORIGIN, osDevIconsEnabled, osIconHtml, osDevBrandFile } from './src/os/osSiteIdentity'
@@ -279,6 +280,13 @@ export default defineConfig(({ mode }) => { const evmBuild = evmEnabledFor(mode)
     changelogDigestPlugin(),
     safeFlagsPlugin(),
     buildIdentityPlugin(),
+    {
+      name: 'memba-notes-bundle-graph',
+      apply: 'build',
+      generateBundle(_options, bundle) {
+        assertNotesBundleGraph(bundle, this.environment.config.env)
+      },
+    },
     sitemapPlugin(mode),
     professionalBrandPlugin(),
     osIdentityPlugin(mode),
