@@ -203,7 +203,7 @@ remain outside this wiring:
 - The HTTP service and publisher have no game/player allowlist. Selecting games
   in the UI cannot restrict direct API submissions or an existing outbox. A
   limited canary needs separately reviewed server enforcement.
-- The Dockerfile installs `gnokey@v1.1.0`, while the v2 transport proof used e75.
+- The Dockerfile pins `gnokey` to the backend SDK release, while the v2 transport proof used e75.
   Qualify the exact served executable or review a separate image pin before any
   live broadcast. This wiring does not change the image or key provisioning.
 
