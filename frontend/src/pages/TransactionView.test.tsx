@@ -86,6 +86,7 @@ import { TransactionView } from "./TransactionView"
 import { api } from "../lib/api"
 import { broadcastNativeTransaction, NativeOutcomeUnknownError, nativeTxHash, waitOneBlock } from "../lib/nativeMultisigBroadcast"
 import { networkGasPriceFresh } from "../lib/grc20"
+import { buildCanonicalProposePayload } from "../lib/multisigTx"
 import { clearNativeReceipt, nativeReceiptKey, readNativeReceipt, saveNativeReceipt } from "../lib/nativeReceipt"
 
 const FULL_RECIPIENT = "g1recipientfulladdress0000000000000000xy"
@@ -846,7 +847,8 @@ describe("TransactionView — what a co-signer reads", () => {
     const TARGET = "g1u7y667z64x2h7vc6fmpcprgey4ck233jaww9zq"
     const callTx = (args: string[], memo = "") => ({ ...makeNativeTx(),
         memo,
-        msgsJson: JSON.stringify([{ type: "vm/MsgCall", value: { caller: "g1multisig000000000000000000000000000000", send: "", pkg_path: "gno.land/r/demo/bank", func: "Transfer", args } }]),
+        // What ProposeTransaction stores: the canonical {"@type":"/vm.m_call", ...} form.
+        msgsJson: buildCanonicalProposePayload([{ type: "vm/MsgCall", value: { caller: "g1multisig000000000000000000000000000000", send: "", pkg_path: "gno.land/r/demo/bank", func: "Transfer", args } }], true).msgsJson,
     })
 
     it("shows the recipient in full with a copy button on the page and in the review card", async () => {
@@ -856,6 +858,20 @@ describe("TransactionView — what a co-signer reads", () => {
         expect(screen.getByRole("button", { name: `Copy ${FULL_RECIPIENT}` })).toBeInTheDocument()
         fireEvent.click(screen.getByText("Sign Transaction"))
         expect(within(screen.getByRole("alertdialog")).getByText(FULL_RECIPIENT)).toBeInTheDocument()
+    })
+
+    it("lets a member review and sign a contract call, over the stored message unchanged", async () => {
+        mockAdena.signArbitrary.mockResolvedValue("sig")
+        const tx = callTx([TARGET])
+        await renderTx(tx)
+        expect(screen.queryByText(/Cannot safely review this message type/)).not.toBeInTheDocument()
+        fireEvent.click(screen.getByText("Sign Transaction"))
+        const dialog = within(screen.getByRole("alertdialog"))
+        expect(dialog.getByText("Call Transfer")).toBeInTheDocument()
+        expect(dialog.getByText("gno.land/r/demo/bank")).toBeInTheDocument()
+        fireEvent.click(dialog.getByText("Confirm & Sign"))
+        await waitFor(() => expect(mockAdena.signArbitrary).toHaveBeenCalledOnce())
+        expect(JSON.parse(mockAdena.signArbitrary.mock.calls[0][0]).msgs).toEqual(JSON.parse(tx.msgsJson))
     })
 
     it("shows each argument on its own, so a comma inside one cannot pass for two", async () => {
