@@ -29,7 +29,8 @@ const VAL_B = "g1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 /** gno nil-pads precommits to valset size — a miss is a null slot, not an omission. */
 function block(height: number, signers: string[], valset = [VAL_A, VAL_B]) {
     return {
-        block_id: { hash: `hash-${height}` },
+        // The node nests the block's own hash under block_meta (`/block` returns { block_meta, block }).
+        block_meta: { block_id: { hash: `hash-${height}` } },
         block: {
             header: { height: String(height), chain_id: GNO_CHAIN_ID },
             last_commit: {
@@ -184,7 +185,7 @@ describe("fetchLastBlockSignatures", () => {
             if (method === "/status") return Promise.resolve({ node_info: { network: GNO_CHAIN_ID }, sync_info: { latest_block_height: "100", latest_block_hash: "fork-100" } })
             if (method === "/block") {
                 const h = Number(params?.height)
-                return Promise.resolve({ ...block(h, [VAL_B]), block_id: { hash: `fork-${h}` } })
+                return Promise.resolve({ ...block(h, [VAL_B]), block_meta: { block_id: { hash: `fork-${h}` } } })
             }
             return Promise.resolve(null)
         })
@@ -202,7 +203,7 @@ describe("fetchLastBlockSignatures", () => {
             if (method === "/status") return Promise.resolve({ node_info: { network: GNO_CHAIN_ID }, sync_info: { latest_block_height: "100", latest_block_hash: "fork-100" } })
             if (method === "/block") {
                 const h = Number(params?.height)
-                return Promise.resolve({ ...block(h, [VAL_B]), block_id: { hash: `fork-${h}` } })
+                return Promise.resolve({ ...block(h, [VAL_B]), block_meta: { block_id: { hash: `fork-${h}` } } })
             }
             return Promise.resolve(null)
         })
