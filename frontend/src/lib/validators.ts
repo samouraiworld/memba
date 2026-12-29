@@ -485,6 +485,9 @@ export async function getNetworkStats(
  *  read once never needs reading again — this is what turns a 100-block poll
  *  into a 2-4 block poll in steady state. */
 interface CachedSigners { hash: string; signers: Set<string> }
+/** A `/block` answer is `{ block_meta: { block_id }, block }`: the block's own hash is under block_meta. */
+interface BlockIdentity { block_meta?: { block_id?: { hash?: string } } }
+const blockHashOf = (answer: BlockIdentity | null): string => answer?.block_meta?.block_id?.hash || ""
 interface SignerCache { blocks: Map<number, CachedSigners>; tip: { height: number; hash: string } | null }
 // A height has meaning only within one chain and one node's fork. Never reuse
 // signers obtained from a different endpoint after failover.
@@ -546,8 +549,8 @@ export async function fetchLastBlockSignatures(
             if (cache.tip.height === latestHeight) previousHash = selected.blockHash
             else if (cache.tip.height < latestHeight) {
                 try {
-                    const previous = await snapshotCall(selected, rpcUrl, "/block", { height: String(cache.tip.height) }, signal) as { block_id?: { hash?: string } }
-                    previousHash = previous?.block_id?.hash || ""
+                    const previous = await snapshotCall(selected, rpcUrl, "/block", { height: String(cache.tip.height) }, signal) as BlockIdentity | null
+                    previousHash = blockHashOf(previous)
                 } catch { /* pruned or unavailable: invalidate and re-read the window */ }
             }
             if (!previousHash || previousHash !== cache.tip.hash) cache.blocks.clear()
@@ -570,7 +573,7 @@ export async function fetchLastBlockSignatures(
                 const blockHeight = Number(b?.block?.header?.height)
                 if (Number.isFinite(blockHeight) && blockHeight !== h) return
                 if (b?.block?.header?.chain_id !== selected.chainId) return
-                const hash = b?.block_id?.hash || ""
+                const hash = blockHashOf(b)
                 if (!hash) return // no immutable identity: do not cache this result
                 const signers = new Set<string>()
                 for (const pc of b?.block?.last_commit?.precommits || []) {

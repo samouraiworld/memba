@@ -20,6 +20,13 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Review follow-ups: startup order, focus restore, API URL, IdP test (2026-12-23)
+
+- The backend runs its production configuration checks before it opens or migrates the database: a startup they refuse (for example `MEMBA_ENV=production` without `ED25519_SEED`) no longer creates or migrates the database file.
+- The realm usage drawer no longer gives the focus back to its opener when its Memba OS window went to the background during the close animation, so closing it no longer raises that window again.
+- A trailing `/` in `VITE_API_URL` is dropped, as the feed-og edge function already does, so API paths never get a double slash.
+- Fixed a flaky micro-IdP test (`TestStartRefusesChains`): its invalid-checksum address was valid one time in 32.
+
 ### Self-hosted deployment follow-ups (2026-12-23)
 
 - `deploy/selfhost/env/side-effects-off.env` pins `NFT_INDEXER_DISABLED=1` for staging and the rehearsal boot, so no secret file can turn the NFT indexer on, and its comment no longer calls staging loopback-only (it is public on `api.staging.memba.club`).
@@ -36,10 +43,18 @@ Full changelogs are split by version range for easier navigation:
 
 - `backend/litestream.yml` sets `region: $AWS_REGION` on the S3 replica. With a custom endpoint and no region, Litestream 0.3.13 signs every request for `us-east-1` and ignores `AWS_REGION`; a store that checks the region (Scaleway `fr-par`) refuses that signature. Fly Tigris keeps working with its `AWS_REGION=auto`. When `AWS_REGION` is unset, Litestream still falls back to `us-east-1`, as before.
 
+### Validator block signatures load again (2026-12-24)
+
+- The Validators app reads a block's hash from `block_meta.block_id.hash`, where the node returns it. It looked for a top-level `block_id` that `/block` does not send, so every block was discarded: the app always said signatures could not be read, and fetched the whole window again on each poll. The signer cache now works as designed.
+
 ### Frontend security floor (parse5) and dependency updates (2026-12-22)
 
 - Added `"parse5": ">=8.1.1 <9"` to `frontend/package.json` `overrides` (resolving `jsdom` -> `parse5@8.1.1`) to clear high advisory `GHSA-wp8c-jm64-5g84` in the dev/test tree and unblock CI `audit:ci:dev`, and switched the 24,001-node fixture in `commentAnchor.test.ts` from `innerHTML` to DOM `appendChild` to avoid a quadratic jsdom/`parse5@8.1.1` parse slowdown.
 - Batched frontend dependency updates: `@tanstack/react-query` (`5.108.9`), `@tanstack/react-query-persist-client` (`5.108.9`), `@tanstack/query-sync-storage-persister` (`5.108.9`), `@sentry/react` (`10.78.2`), `typescript-eslint` (`8.77.0`), `@playwright/test` (`1.66.1`), `@types/react` (`19.3.4`), and `fast-check` (`4.11.1`).
+
+### Private Notes bundle gate survives library updates (2026-12-24)
+
+- The gate looked for `sampleCBD`, an internal function name of `@noble/post-quantum` that 0.8.0 removed, so the dependency update failed CI while the bundle was correct. It now looks for Memba's own key derivation label and the `ML-KEM.` prefix of the library's errors. Checked on real flag-off and flag-on builds with 0.7.1 and 0.8.0.
 
 ### Frontend accepts the new API host api.memba.club (2026-12-21)
 

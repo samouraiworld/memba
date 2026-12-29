@@ -622,7 +622,15 @@ func TestStartRefusesChains(t *testing.T) {
 			t.Fatalf("chain %q: %d %s", chain, r.Code, r.Body)
 		}
 	}
-	for _, addr := range []string{"", strings.ToUpper(w.address), w.address + "\nx", "cosmos1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", w.address[:len(w.address)-1] + "q"} {
+	// Change the last checksum character to a different one: the random
+	// address ends with "q" one time in 32, so a fixed replacement would leave
+	// it valid.
+	last := "q"
+	if strings.HasSuffix(w.address, last) {
+		last = "p"
+	}
+	badChecksum := w.address[:len(w.address)-1] + last
+	for _, addr := range []string{"", strings.ToUpper(w.address), w.address + "\nx", "cosmos1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5", badChecksum} {
 		r := h.postJSON("/v1/authorize/start", startRequest{Query: authorizeQuery(p, false).Encode(), Address: addr, ChainID: testChain})
 		if r.Code != http.StatusBadRequest {
 			t.Fatalf("address %q: %d", addr, r.Code)
