@@ -23,6 +23,12 @@ Full changelogs are split by version range for easier navigation:
 ### Gno v1.10.0 (2026-12-29)
 
 - The backend SDK, Docker image’s `gnokey` and both template CI lanes now use Gno `v1.10.0` (`0b32dcfaf7`), the same commit as Onyx’s `v1.10.0-rc.1`.
+### Review follow-ups: startup order, focus restore, API URL, IdP test (2026-12-23)
+
+- The backend runs its production configuration checks before it opens or migrates the database: a startup they refuse (for example `MEMBA_ENV=production` without `ED25519_SEED`) no longer creates or migrates the database file.
+- The realm usage drawer no longer gives the focus back to its opener when its Memba OS window went to the background during the close animation, so closing it no longer raises that window again.
+- A trailing `/` in `VITE_API_URL` is dropped, as the feed-og edge function already does, so API paths never get a double slash.
+- Fixed a flaky micro-IdP test (`TestStartRefusesChains`): its invalid-checksum address was valid one time in 32.
 
 ### Self-hosted deployment follow-ups (2026-12-23)
 
