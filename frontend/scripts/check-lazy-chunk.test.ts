@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const MARKERS = ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "xwing-draft10", "ML-KEM."]
+const MARKERS = ["Memba Notes unlock v1", "RegisterKey", "SetSeedBackup", "xwing-draft10"]
 const dirs: string[] = []
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
 

@@ -488,7 +488,11 @@ interface CachedSigners { hash: string; signers: Set<string> }
 /** A `/block` answer is `{ block_meta: { block_id }, block }`: the block's own hash is under block_meta. */
 interface BlockIdentity { block_meta?: { block_id?: { hash?: string } } }
 const blockHashOf = (answer: BlockIdentity | null): string => answer?.block_meta?.block_id?.hash || ""
-interface SignerCache { blocks: Map<number, CachedSigners>; tip: { height: number; hash: string } | null }
+interface SignerCache {
+    blocks: Map<number, CachedSigners>
+    tip: { height: number; hash: string } | null
+    generation: number
+}
 // A height has meaning only within one chain and one node's fork. Never reuse
 // signers obtained from a different endpoint after failover.
 const blockSignerCache = new Map<string, SignerCache>()
@@ -537,25 +541,37 @@ export async function fetchLastBlockSignatures(
         const cacheKey = `${selected.chainId}\u0000${selected.url}`
         let cache = blockSignerCache.get(cacheKey)
         if (!cache) {
-            cache = { blocks: new Map(), tip: null }
+            cache = { blocks: new Map(), tip: null, generation: 0 }
             blockSignerCache.set(cacheKey, cache)
         }
-        if (!selected.blockHash) cache.blocks.clear()
-        // The same node may restart onto another fork. Confirm the last known
-        // tip's hash before reusing any older signer rows; if identity cannot
-        // be confirmed, discard the cache rather than inferring health from it.
-        if (cache.tip?.hash) {
-            let previousHash = ""
-            if (cache.tip.height === latestHeight) previousHash = selected.blockHash
-            else if (cache.tip.height < latestHeight) {
+        // A missing hash on either side breaks continuity, even if the height is unchanged.
+        const tip = cache.tip
+        let invalidate = !selected.blockHash || (tip !== null && !tip.hash)
+        if (tip && !invalidate) {
+            if (tip.height >= latestHeight) {
+                invalidate = tip.height !== latestHeight || tip.hash !== selected.blockHash
+            } else {
+                const checkingGeneration = cache.generation
+                let previousHash = ""
                 try {
-                    const previous = await snapshotCall(selected, rpcUrl, "/block", { height: String(cache.tip.height) }, signal) as BlockIdentity | null
+                    const previous = await snapshotCall(selected, rpcUrl, "/block", { height: String(tip.height) }, signal) as BlockIdentity | null
                     previousHash = blockHashOf(previous)
                 } catch { /* pruned or unavailable: invalidate and re-read the window */ }
+                if (signal?.aborted) throw new DOMException("Aborted", "AbortError")
+                // A concurrent poll may have switched forks or already verified this advance.
+                if (cache.generation !== checkingGeneration) return result
+                if (cache.tip === tip) invalidate = previousHash !== tip.hash
+                else if (cache.tip?.height !== latestHeight || cache.tip.hash !== selected.blockHash) return result
             }
-            if (!previousHash || previousHash !== cache.tip.hash) cache.blocks.clear()
         }
-        cache.tip = { height: latestHeight, hash: selected.blockHash }
+        if (invalidate) {
+            cache.blocks.clear()
+            cache.generation++
+        }
+        if (invalidate || tip?.height !== latestHeight) {
+            cache.tip = { height: latestHeight, hash: selected.blockHash }
+        }
+        const gen = cache.generation
 
         const startHeight = Math.max(2, latestHeight - blockCount + 1)
         const heights: number[] = []
@@ -568,13 +584,14 @@ export async function fetchLastBlockSignatures(
             await Promise.all(chunk.map(async h => {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 const b = await snapshotCall(selected, rpcUrl, "/block", { height: String(h) }, signal).catch(() => null) as any
-                if (signal?.aborted) return
+                if (signal?.aborted || cache.generation !== gen) return
                 if (!b) return // leave uncached so the next tick retries
                 const blockHeight = Number(b?.block?.header?.height)
                 if (Number.isFinite(blockHeight) && blockHeight !== h) return
                 if (b?.block?.header?.chain_id !== selected.chainId) return
                 const hash = blockHashOf(b)
                 if (!hash) return // no immutable identity: do not cache this result
+                if (h === latestHeight && selected.blockHash && hash !== selected.blockHash) return
                 const signers = new Set<string>()
                 for (const pc of b?.block?.last_commit?.precommits || []) {
                     // null slot = this validator missed the block.
@@ -582,6 +599,7 @@ export async function fetchLastBlockSignatures(
                 }
                 cache.blocks.set(h, { hash, signers })
             }))
+            if (cache.generation !== gen) return result
         }
 
         // Drop heights that have fallen out of any window we will serve.

@@ -20,6 +20,10 @@ Full changelogs are split by version range for easier navigation:
 
 ## [Unreleased]
 
+### Validator signing history and private Notes bundle checks (2026-12-29)
+
+- Validator polls discard late responses from a previous fork, refresh the window across missing tip hashes and retry a tip that disagrees with `/status`. Profiles show 0% when a validator missed every sampled block and omit the sign rate when the sample is unavailable.
+- Vite checks Rollup module IDs to keep private Notes and `@noble/post-quantum` out of public builds and confined to the lazy private chunk in encrypted builds. The check no longer depends on library error text.
 ### Gno v1.10.0 (2026-12-29)
 
 - The backend SDK, Docker image’s `gnokey` and both template CI lanes now use Gno `v1.10.0` (`0b32dcfaf7`), the same commit as Onyx’s `v1.10.0-rc.1`.

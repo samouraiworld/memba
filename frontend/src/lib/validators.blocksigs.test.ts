@@ -176,6 +176,71 @@ describe("fetchLastBlockSignatures", () => {
         expect(recovered.get(VAL_A)).toEqual([true, true, true, true, true])
     })
 
+    it("discards a delayed block from a fork invalidated by a concurrent poll", async () => {
+        let finish!: (value: ReturnType<typeof block>) => void
+        const delayed = new Promise<ReturnType<typeof block>>(resolve => { finish = resolve })
+        mockChain(100, () => [VAL_A])
+        directRpcCall.mockImplementationOnce(() => delayed)
+        const forkA = fetchLastBlockSignatures("rpc", 5, 10, {
+            url: "rpc", chainId: GNO_CHAIN_ID, height: 100, blockHash: "fork-100", status: {},
+        })
+
+        mockChain(100, () => [VAL_B])
+        const forkB = await fetchLastBlockSignatures("rpc", 5)
+        expect(forkB.get(VAL_B)).toEqual([true, true, true, true, true])
+        const oldTip = block(100, [VAL_A])
+        oldTip.block_meta.block_id.hash = "fork-100"
+        finish(oldTip)
+        expect(await forkA).toEqual(new Map())
+
+        directRpcCall.mockClear()
+        expect(await fetchLastBlockSignatures("rpc", 5)).toEqual(forkB)
+        expect(requestedHeights()).toEqual([])
+    })
+
+    it("does not replace a newer fork while verifying the previous tip", async () => {
+        mockChain(100, () => [VAL_A])
+        await fetchLastBlockSignatures("rpc", 5)
+        let finish!: (value: ReturnType<typeof block>) => void
+        directRpcCall.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+        const advancing = fetchLastBlockSignatures("rpc", 5, 10, {
+            url: "rpc", chainId: GNO_CHAIN_ID, height: 101, blockHash: "hash-101", status: {},
+        })
+
+        mockChain(99, () => [VAL_B])
+        const replacement = await fetchLastBlockSignatures("rpc", 5)
+        finish(block(100, [VAL_A]))
+        expect(await advancing).toEqual(new Map())
+        directRpcCall.mockClear()
+        expect(await fetchLastBlockSignatures("rpc", 5)).toEqual(replacement)
+        expect(requestedHeights()).toEqual([])
+    })
+
+    it("never reuses blocks across a /status with no latest_block_hash", async () => {
+        mockChain(100, () => [VAL_A])
+        await fetchLastBlockSignatures("rpc", 3)
+        mockChain(100, () => [VAL_B])
+        directRpcCall.mockResolvedValueOnce({ node_info: { network: GNO_CHAIN_ID }, sync_info: { latest_block_height: "100" } })
+        expect((await fetchLastBlockSignatures("rpc", 3)).get(VAL_B)).toEqual([true, true, true])
+
+        directRpcCall.mockClear()
+        mockChain(100, () => [VAL_A])
+        expect((await fetchLastBlockSignatures("rpc", 3)).get(VAL_A)).toEqual([true, true, true])
+        expect(requestedHeights()).toEqual([100, 99, 98])
+    })
+
+    it("rejects a tip whose hash disagrees with /status and retries it", async () => {
+        mockChain(100, () => [VAL_A])
+        directRpcCall.mockResolvedValueOnce({ node_info: { network: GNO_CHAIN_ID }, sync_info: {
+            latest_block_height: "100", latest_block_hash: "hash-100",
+        } }).mockResolvedValueOnce({ ...block(100, [VAL_B]), block_meta: { block_id: { hash: "fork-100" } } })
+        expect(await fetchLastBlockSignatures("rpc", 3)).toEqual(new Map())
+
+        directRpcCall.mockClear()
+        expect((await fetchLastBlockSignatures("rpc", 3)).get(VAL_A)).toEqual([true, true, true])
+        expect(requestedHeights()).toEqual([100])
+    })
+
     it("does not reuse signer rows from a different endpoint at the same height", async () => {
         mockChain(100, () => [VAL_A])
         await fetchLastBlockSignatures("rpc", 5)

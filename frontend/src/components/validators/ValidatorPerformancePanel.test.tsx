@@ -11,7 +11,7 @@ function render(ui: ReactElement) {
 }
 
 const { getValidators, TEST_SNAPSHOT } = vi.hoisted(() => ({
-    getValidators: vi.fn(() => Promise.resolve([])),
+    getValidators: vi.fn(),
     TEST_SNAPSHOT: { url: "https://verified.example", chainId: "gnoland-1", height: 100, blockHash: "abc", status: {} },
 }))
 
@@ -26,10 +26,6 @@ vi.mock("../../lib/validators", () => ({
     formatRelativeTime: () => "—",
 }))
 vi.mock("../../lib/gnomonitoring", () => ({ fetchAllMonitoringData: vi.fn(() => Promise.resolve(new Map())) }))
-vi.mock("../../lib/validatorHealth", () => ({
-    computeHealthStatus: () => ({ status: "ok" }),
-    healthCssClass: () => "", healthLabel: () => "OK", healthIcon: () => "●",
-}))
 vi.mock("./BlockHeatmap", () => ({ BlockHeatmap: () => <div data-testid="heatmap" /> }))
 
 const { fetchValidatorReports } = vi.hoisted(() => ({ fetchValidatorReports: vi.fn() }))
@@ -84,10 +80,31 @@ describe("ValidatorPerformancePanel", () => {
         expect(fetchValidatorReports).not.toHaveBeenCalled()
     })
 
+    const activeValidator = { address: "ABCDEF", gnoAddr: "g1sign", votingPower: 60, powerPercent: 25, proposerPriority: 0, startTime: null }
+
+    it("shows Down and every miss when only other validators signed", async () => {
+        getValidators.mockResolvedValue([activeValidator])
+        vi.mocked(fetchLastBlockSignatures).mockResolvedValueOnce(new Map([["g1other", Array(7).fill(true)]]))
+        render(<ValidatorPerformancePanel signingAddress="g1sign" isActive />)
+
+        expect(await screen.findByText(/Performance \(last 7 blocks\)/)).toBeInTheDocument()
+        expect(screen.getByText("Missed").parentElement).toHaveTextContent("Missed7")
+        expect(screen.getByText("0.0%")).toBeInTheDocument()
+        expect(screen.getByTitle("7 consecutive blocks missed")).toHaveTextContent("Down")
+    })
+
+    it("shows no signature data when the sample is unavailable", async () => {
+        getValidators.mockResolvedValue([activeValidator])
+        vi.mocked(fetchLastBlockSignatures).mockResolvedValueOnce(new Map())
+        render(<ValidatorPerformancePanel signingAddress="g1sign" isActive />)
+
+        expect(await screen.findByTitle("No monitoring data available")).toHaveTextContent("Unknown")
+        expect(screen.queryByText("Sign rate")).not.toBeInTheDocument()
+        expect(screen.queryByText("Missed")).not.toBeInTheDocument()
+    })
+
     it("shows the validator's reliability score beside its live metrics", async () => {
-        getValidators.mockImplementation(() => Promise.resolve([
-            { address: "ABCDEF", gnoAddr: "g1sign", votingPower: 60, powerPercent: 25, proposerPriority: 0, startTime: null },
-        ] as never))
+        getValidators.mockResolvedValue([activeValidator])
         fetchValidatorReports.mockResolvedValue(new Map([["g1sign", scoredReport]]))
         render(<ValidatorPerformancePanel signingAddress="g1sign" isActive={true} />)
         expect(await screen.findByRole("tab", { name: "Last 24 hours: 91 out of 100, Excellent" })).toBeInTheDocument()
